@@ -27,3 +27,15 @@ describe('pause cues', () => {
 		expect(gapBeforeMs(undefined, 3, 0)).toBe(0)
 	})
 })
+
+describe('a sentence broken over prompter lines', () => {
+	const { endsSentence } = require('./pauses')
+	test('only a line that ends its sentence ends the utterance', () => {
+		expect(endsSentence('Five years in sales operations')).toBe(false)
+		expect(endsSentence('Then seven years at Tableau, a Salesforce company,')).toBe(false)
+		expect(endsSentence('at Mars in Brazil.')).toBe(true)
+		expect(endsSentence('or mostly AI governance and security now?')).toBe(true)
+		expect(endsSentence('Your profile says "embedded technical advisor".')).toBe(true)
+		expect(endsSentence('Quick update since Tableau:')).toBe(true)
+	})
+})

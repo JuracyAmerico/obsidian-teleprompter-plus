@@ -35,3 +35,13 @@ export function gapBeforeMs(pauseBeforeMs: readonly number[] | undefined, index:
 	if (index <= 0) return 0
 	return Math.max(0, lineGapMs) + (pauseBeforeMs?.[index] ?? 0)
 }
+
+/**
+ * True when a line ends its sentence. A prompter script breaks one sentence over short lines ("Five
+ * years in sales operations / at Mars in Brazil."), and each line sent to the voice on its own came
+ * back with a falling, finished tone and a stop mid-sentence (Américo, 2026-12-09: "seems not human
+ * natural"). Lines that do not end a sentence are joined to the next before they are spoken.
+ */
+export function endsSentence(text: string): boolean {
+	return /[.?!…:;]["'”’)\]]*$/.test(text.trim())
+}

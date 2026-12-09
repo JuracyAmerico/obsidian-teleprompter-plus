@@ -71,7 +71,7 @@
   import type { TTSState, TTSPlaybackState, TTSVoice } from './tts'
   import { resolveCitations, loadBibliography } from './parser/citation-resolver'
   import { extractBibPath, extractTargetTime, splitSentences, stripRawLatexCommands, stripFencedDivs, stripBareUrls } from './parser/text-cleaner'
-  import { pauseCueMs } from './tts/pauses'
+  import { pauseCueMs, endsSentence } from './tts/pauses'
   import { SpeechClock, computePaceState, formatClock, resolveTarget, type ClockSnapshot, type PaceStatus, type TargetSource } from './timing/speech-timer'
   import { removeYAMLFrontmatter, createHeadingLineMapper, type HeadingLineMapper } from './parser/heading-source-map'
   import { assignSectionTargets, parseSectionTargets, stripHeadingTargets } from './parser/section-targets'
@@ -3487,6 +3487,20 @@
     const pauseBeforeMs: number[] = []
     let pendingPauseMs = 0
     ttsSentenceElements = []
+    // A sentence broken over several prompter lines is spoken as one: the unfinished part waits here
+    let carry: { text: string; el: HTMLElement } | null = null
+    const pushSentence = (sentence: string, owner: HTMLElement) => {
+      pauseBeforeMs[allSentences.length] = pendingPauseMs
+      pendingPauseMs = 0
+      allSentences.push(sentence)
+      sectionMap.push(Math.max(0, sections.length))
+      ttsSentenceElements.push(owner)
+      currentSectionSentences.push(sentence)
+    }
+    const flushCarry = () => {
+      if (carry) pushSentence(carry.text, carry.el)
+      carry = null
+    }
 
     let currentHeading = ''
     let currentHeadingId = 'section-0'
@@ -3502,6 +3516,7 @@
 
       // Headings start new sections
       if (/^h[1-6]$/.test(tag)) {
+        flushCarry()
         // Save previous section
         if (currentSectionSentences.length > 0) {
           sections.push({ heading: currentHeading, headingId: currentHeadingId, sentences: [...currentSectionSentences] })
@@ -3524,6 +3539,7 @@
 
       // Tables: announce headers once, then read each row as values only
       if (tag === 'table') {
+        flushCarry()
         const rows = el.querySelectorAll('tr')
         const headerCells = rows[0]?.querySelectorAll('th, td')
         const headers: string[] = []
@@ -3571,24 +3587,30 @@
         const at = blockText.indexOf(cue.textContent || '')
         const wordsBefore = at > 0 ? blockText.slice(0, at).replace(/\[[^\]]*\]/g, '').trim() : ''
         if (wordsBefore) pauseAfterBlockMs += ms
-        else pendingPauseMs += ms
+        else {
+          // A pause written before this line ends the unfinished sentence above it
+          flushCarry()
+          pendingPauseMs += ms
+        }
       }
 
       const text = spokenTextOf(el)
-      if (!text) { pendingPauseMs += pauseAfterBlockMs; continue }
+      if (!text) { if (pauseAfterBlockMs) flushCarry(); pendingPauseMs += pauseAfterBlockMs; continue }
 
-      const sentences = splitSentences(text)
-      for (const sentence of sentences) {
-        if (!sentence.trim()) continue
-        pauseBeforeMs[allSentences.length] = pendingPauseMs
-        pendingPauseMs = 0
-        allSentences.push(sentence)
-        sectionMap.push(Math.max(0, sections.length))
-        ttsSentenceElements.push(el)
-        currentSectionSentences.push(sentence)
-      }
+      const owner: HTMLElement = carry?.el ?? el
+      const joined = carry ? `${carry.text} ${text}` : text
+      carry = null
+      const sentences = splitSentences(joined).filter(x => x.trim())
+      sentences.forEach((sentence, i) => {
+        const last = i === sentences.length - 1
+        const el0 = i === 0 ? owner : el
+        // An unfinished last sentence waits for the next line, unless a pause follows it
+        if (last && !endsSentence(sentence) && !pauseAfterBlockMs && (tag === 'p' || tag === 'li')) carry = { text: sentence, el: el0 }
+        else pushSentence(sentence, el0)
+      })
       pendingPauseMs += pauseAfterBlockMs
     }
+    flushCarry()
 
     // Save last section
     if (currentSectionSentences.length > 0) {
