@@ -27,6 +27,7 @@ export interface TTSServiceConfig {
 	resolveCitations: boolean
 	skipCodeBlocks: boolean
 	skipTables: boolean
+	readHeadings?: boolean
 	// Cloud engine (ElevenLabs) — bring-your-own-key, only used when engineType === 'elevenlabs'
 	elevenLabsApiKey: string
 	elevenLabsVoiceId: string
@@ -125,6 +126,7 @@ export class TTSService {
 		const cleanerOptions: Partial<CleanerOptions> = {
 			skipCodeBlocks: this.config.skipCodeBlocks,
 			skipTables: this.config.skipTables,
+			readHeadings: this.config.readHeadings ?? true,
 		}
 
 		// Check for bibliography in frontmatter

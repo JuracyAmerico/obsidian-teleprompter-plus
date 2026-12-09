@@ -208,6 +208,7 @@ export interface TeleprompterSettings {
 	ttsResolveCitations: boolean       // Convert [@key] to APA format
 	ttsSkipCodeBlocks: boolean         // Don't read code aloud
 	ttsSkipTables: boolean             // Don't read tables aloud
+	ttsReadHeadings: boolean           // Say each section's heading before its text
 	ttsPythonPath: string              // Python path for Kokoro engine
 	// ElevenLabs cloud TTS (bring-your-own-key — paid, sends script text to ElevenLabs)
 	elevenLabsApiKey: string           // User's own ElevenLabs API key
@@ -400,6 +401,7 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
 	ttsResolveCitations: true,
 	ttsSkipCodeBlocks: true,
 	ttsSkipTables: true,
+	ttsReadHeadings: true,
 	ttsPythonPath: 'python3',
 	// ElevenLabs cloud TTS defaults (empty key = engine unavailable, never auto-selected)
 	elevenLabsApiKey: '',
@@ -2126,6 +2128,16 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 						value: this.plugin.settings.ttsSkipTables,
 						onChange: (value) => {
 							this.plugin.settings.ttsSkipTables = value as boolean
+							void this.plugin.saveSettings()
+						}
+					},
+					{
+						name: 'Read headings aloud',
+						desc: "Say each section's heading before its text. Turn it off to hear only the script.",
+						type: 'toggle',
+						value: this.plugin.settings.ttsReadHeadings,
+						onChange: (value) => {
+							this.plugin.settings.ttsReadHeadings = value as boolean
 							void this.plugin.saveSettings()
 						}
 					}

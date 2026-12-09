@@ -321,12 +321,15 @@ export interface CleanerOptions {
 	skipCodeBlocks: boolean
 	skipTables: boolean
 	readImageAltText: boolean
+	/** Say each section's heading before its text. Off: only the script is spoken (2026-12-09). */
+	readHeadings: boolean
 }
 
 const DEFAULT_OPTIONS: CleanerOptions = {
 	skipCodeBlocks: true,
 	skipTables: true,
 	readImageAltText: false,
+	readHeadings: true,
 }
 
 /**
@@ -427,8 +430,8 @@ export function cleanDocument(rawContent: string, options: Partial<CleanerOption
 			currentHeading = parseHeadingTarget(headingMatch[2]).title
 			currentHeadingId = `header-${headingCounter++}`
 			currentContent = []
-			// Include heading text as the first content line so TTS reads it aloud
-			currentContent.push(currentHeading + '.')
+			// Include heading text as the first content line so TTS reads it aloud, unless the reader turned that off
+			if (opts.readHeadings) currentContent.push(currentHeading + '.')
 		} else {
 			currentContent.push(line)
 		}

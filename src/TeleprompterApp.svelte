@@ -3289,6 +3289,8 @@
   async function initTTS(): Promise<void> {
     // Reinitialize if engine setting changed since last init
     const engineChanged = ttsInitialized && ttsInitializedEngine !== engineSignature(settings)
+    // What gets read is applied to the running service too, so a changed filter counts from the next start
+    ttsService?.updateConfig({ skipCodeBlocks: settings.ttsSkipCodeBlocks, skipTables: settings.ttsSkipTables, readHeadings: settings.ttsReadHeadings })
     if (ttsInitialized && ttsService && !engineChanged) return
 
     // Destroy previous engine if reinitializing
@@ -3306,6 +3308,7 @@
       resolveCitations: settings.ttsResolveCitations,
       skipCodeBlocks: settings.ttsSkipCodeBlocks,
       skipTables: settings.ttsSkipTables,
+      readHeadings: settings.ttsReadHeadings,
       elevenLabsApiKey: settings.elevenLabsApiKey,
       elevenLabsVoiceId: settings.elevenLabsVoiceId,
       elevenLabsModelId: settings.elevenLabsModelId,
@@ -3504,8 +3507,8 @@
         currentHeading = spokenTextOf(el)
         currentHeadingId = el.getAttribute('data-header-id') || `header-${sectionIndex}`
 
-        // Add heading as a sentence so TTS reads it aloud
-        if (currentHeading) {
+        // Add heading as a sentence so TTS reads it aloud, unless Read headings aloud is off (2026-12-09)
+        if (currentHeading && settings.ttsReadHeadings !== false) {
           allSentences.push(currentHeading + '.')
           sectionMap.push(sectionIndex)
           ttsSentenceElements.push(el)
