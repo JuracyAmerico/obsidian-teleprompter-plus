@@ -71,6 +71,7 @@
   import type { TTSState, TTSPlaybackState, TTSVoice } from './tts'
   import { resolveCitations, loadBibliography } from './parser/citation-resolver'
   import { extractBibPath, extractTargetTime, splitSentences, stripRawLatexCommands, stripFencedDivs, stripBareUrls } from './parser/text-cleaner'
+  import { pauseCueMs } from './tts/pauses'
   import { SpeechClock, computePaceState, formatClock, resolveTarget, type ClockSnapshot, type PaceStatus, type TargetSource } from './timing/speech-timer'
   import { removeYAMLFrontmatter, createHeadingLineMapper, type HeadingLineMapper } from './parser/heading-source-map'
   import { assignSectionTargets, parseSectionTargets, stripHeadingTargets } from './parser/section-targets'
@@ -3290,7 +3291,7 @@
     // Reinitialize if engine setting changed since last init
     const engineChanged = ttsInitialized && ttsInitializedEngine !== engineSignature(settings)
     // What gets read is applied to the running service too, so a changed filter counts from the next start
-    ttsService?.updateConfig({ skipCodeBlocks: settings.ttsSkipCodeBlocks, skipTables: settings.ttsSkipTables, readHeadings: settings.ttsReadHeadings })
+    ttsService?.updateConfig({ skipCodeBlocks: settings.ttsSkipCodeBlocks, skipTables: settings.ttsSkipTables, readHeadings: settings.ttsReadHeadings, lineGapMs: settings.ttsLineGapMs })
     if (ttsInitialized && ttsService && !engineChanged) return
 
     // Destroy previous engine if reinitializing
@@ -3309,6 +3310,7 @@
       skipCodeBlocks: settings.ttsSkipCodeBlocks,
       skipTables: settings.ttsSkipTables,
       readHeadings: settings.ttsReadHeadings,
+      lineGapMs: settings.ttsLineGapMs,
       elevenLabsApiKey: settings.elevenLabsApiKey,
       elevenLabsVoiceId: settings.elevenLabsVoiceId,
       elevenLabsModelId: settings.elevenLabsModelId,
@@ -3481,6 +3483,9 @@
     const sections: TTSSection[] = []
     const allSentences: string[] = []
     const sectionMap: number[] = []
+    // [pause] cues, as silence before the sentence that follows them (2026-12-09)
+    const pauseBeforeMs: number[] = []
+    let pendingPauseMs = 0
     ttsSentenceElements = []
 
     let currentHeading = ''
@@ -3557,17 +3562,32 @@
       }
 
       // Paragraphs, list items, blockquotes: extract text and split sentences
+      // A pause cue before the block's words waits before them; one after its words waits after the block
+      let pauseAfterBlockMs = 0
+      const blockText = el.textContent || ''
+      for (const cue of Array.from(el.querySelectorAll('.tp-stage-cue'))) {
+        const ms = pauseCueMs(cue.textContent || '')
+        if (ms === null) continue
+        const at = blockText.indexOf(cue.textContent || '')
+        const wordsBefore = at > 0 ? blockText.slice(0, at).replace(/\[[^\]]*\]/g, '').trim() : ''
+        if (wordsBefore) pauseAfterBlockMs += ms
+        else pendingPauseMs += ms
+      }
+
       const text = spokenTextOf(el)
-      if (!text) continue
+      if (!text) { pendingPauseMs += pauseAfterBlockMs; continue }
 
       const sentences = splitSentences(text)
       for (const sentence of sentences) {
         if (!sentence.trim()) continue
+        pauseBeforeMs[allSentences.length] = pendingPauseMs
+        pendingPauseMs = 0
         allSentences.push(sentence)
         sectionMap.push(Math.max(0, sections.length))
         ttsSentenceElements.push(el)
         currentSectionSentences.push(sentence)
       }
+      pendingPauseMs += pauseAfterBlockMs
     }
 
     // Save last section
@@ -3575,7 +3595,8 @@
       sections.push({ heading: currentHeading, headingId: currentHeadingId, sentences: currentSectionSentences })
     }
 
-    const doc: TTSDocument = { sections, allSentences, sectionMap }
+    pendingPauseMs = 0
+    const doc: TTSDocument = { sections, allSentences, sectionMap, pauseBeforeMs }
     debugLog('[TTS] Sentences to speak', allSentences)
     ttsService.setDocument(doc)
     ttsTotalSentences = allSentences.length

@@ -7,6 +7,7 @@ import type {
 	TTSEngine, TTSVoice, TTSState, TTSPlaybackState,
 	TTSEngineType, TTSDocument, SpeakOptions,
 } from './tts-types'
+import { gapBeforeMs } from './pauses'
 import { createTTSEngine } from './engine-factory'
 import type { TTSEngineConfig } from './engine-factory'
 import { cleanDocument, extractBibPath } from '../parser/text-cleaner'
@@ -28,6 +29,8 @@ export interface TTSServiceConfig {
 	skipCodeBlocks: boolean
 	skipTables: boolean
 	readHeadings?: boolean
+	/** Silence between one line and the next, in ms (0 = none) */
+	lineGapMs?: number
 	// Cloud engine (ElevenLabs) — bring-your-own-key, only used when engineType === 'elevenlabs'
 	elevenLabsApiKey: string
 	elevenLabsVoiceId: string
@@ -70,6 +73,8 @@ export class TTSService {
 	 * speaks the current sentence again; resume() would sit on "playing" in silence.
 	 */
 	private resumeFresh = false
+	/** The silence between two sentences (line gap or a `[pause]` cue), while it runs. */
+	private gapTimer: ReturnType<typeof setTimeout> | null = null
 
 	// Event listeners
 	private sentenceStartListeners: TTSListener<{ index: number; text: string }>[] = []
@@ -181,6 +186,7 @@ export class TTSService {
 	/** Pause TTS playback */
 	pause(): void {
 		if (this.playbackState !== 'playing' || !this.engine) return
+		this.clearGap()
 		this.engine.pause()
 		this.setPlaybackState('paused')
 	}
@@ -448,6 +454,7 @@ export class TTSService {
 	/** Clean up all resources */
 	destroy(): void {
 		this.isDestroyed = true
+		this.clearGap()
 		this.engine?.destroy()
 		this.engine = null
 		this.document = null
@@ -478,6 +485,7 @@ export class TTSService {
 	}
 
 	private async speakCurrentSentence(): Promise<void> {
+		this.clearGap()
 		if (!this.engine || !this.document || this.isDestroyed) return
 
 		if (this.currentIndex >= this.document.allSentences.length) {
@@ -522,8 +530,15 @@ export class TTSService {
 		this.emitError(message)
 	}
 
+	/** Ends a silence between sentences before it speaks: pause, stop, a jump or a new sentence. */
+	private clearGap(): void {
+		if (this.gapTimer) clearTimeout(this.gapTimer)
+		this.gapTimer = null
+	}
+
 	/** Abandons the sentence in the engine. Whatever it was doing, play must speak afresh. */
 	private halt(): void {
+		this.clearGap()
 		this.speechTurn++
 		this.resumeFresh = true
 		this.engine?.stop()
@@ -542,6 +557,19 @@ export class TTSService {
 		if (this.currentIndex >= (this.document?.allSentences.length || 0)) {
 			// End of document
 			this.setPlaybackState('idle')
+			return
+		}
+
+		// A line gap and any [pause] cue before the next sentence are silence, held here (not by the engine)
+		const wait = this.loop ? 0 : gapBeforeMs(this.document?.pauseBeforeMs, this.currentIndex, this.config.lineGapMs ?? 0)
+		if (wait > 0) {
+			// The engine holds nothing during the silence: a pause in it must speak the sentence afresh
+			this.resumeFresh = true
+			this.gapTimer = setTimeout(() => {
+				this.gapTimer = null
+				if (this.isDestroyed || this.playbackState !== 'playing') return
+				void this.speakCurrentSentence()
+			}, wait)
 			return
 		}
 

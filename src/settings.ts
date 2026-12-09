@@ -209,6 +209,7 @@ export interface TeleprompterSettings {
 	ttsSkipCodeBlocks: boolean         // Don't read code aloud
 	ttsSkipTables: boolean             // Don't read tables aloud
 	ttsReadHeadings: boolean           // Say each section's heading before its text
+	ttsLineGapMs: number               // Silence between lines when reading aloud (ms)
 	ttsPythonPath: string              // Python path for Kokoro engine
 	// ElevenLabs cloud TTS (bring-your-own-key — paid, sends script text to ElevenLabs)
 	elevenLabsApiKey: string           // User's own ElevenLabs API key
@@ -402,6 +403,7 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
 	ttsSkipCodeBlocks: true,
 	ttsSkipTables: true,
 	ttsReadHeadings: true,
+	ttsLineGapMs: 400,
 	ttsPythonPath: 'python3',
 	// ElevenLabs cloud TTS defaults (empty key = engine unavailable, never auto-selected)
 	elevenLabsApiKey: '',
@@ -2138,6 +2140,17 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 						value: this.plugin.settings.ttsReadHeadings,
 						onChange: (value) => {
 							this.plugin.settings.ttsReadHeadings = value as boolean
+							void this.plugin.saveSettings()
+						}
+					},
+					{
+						name: 'Pause between lines',
+						desc: 'Seconds of silence after each line (0-1.5). Write [pause] or [pause 2s] in the script for a longer beat.',
+						type: 'slider',
+						min: 0, max: 1.5, step: 0.1,
+						value: this.plugin.settings.ttsLineGapMs / 1000,
+						onChange: (value) => {
+							this.plugin.settings.ttsLineGapMs = Math.round((value as number) * 1000)
 							void this.plugin.saveSettings()
 						}
 					}

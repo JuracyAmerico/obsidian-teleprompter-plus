@@ -89,4 +89,6 @@ export interface TTSDocument {
 	sections: TTSSection[]
 	allSentences: string[]  // Flat list for sequential playback
 	sectionMap: number[]    // Maps sentence index -> section index
+	/** Silence asked for by `[pause]` cues before each sentence, in ms (missing = none) */
+	pauseBeforeMs?: number[]
 }
