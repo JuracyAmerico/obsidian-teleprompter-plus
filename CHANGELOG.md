@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Read headings aloud can be turned off.** Settings → Read aloud → Content filtering → Read headings aloud. It is on by default, so nothing changes unless you turn it off; off, read-aloud speaks only your script and skips each section's heading.
+- **`[pause]` in your script is real silence when read aloud.** `[pause]` is 1 second; `[pause 2s]`, `[pause 1.5 s]` or `[pause 800ms]` is that long (up to 10 seconds); `[short pause]` and `[beat]` are half a second; `[long pause]` is 2 seconds. The silence costs no ElevenLabs characters and works with every voice engine, and pause, stop or a jump cancels it.
+- **Pause between lines.** Settings → Read aloud → Content filtering → Pause between lines (0 to 1.5 seconds, default 0.4) adds the same short silence after every line, so the rhythm no longer depends on each request.
+
+### Changed
+- **A sentence broken over several lines is read as one sentence.** A line that does not end with . ? ! … : or ; is joined to the next, so the voice keeps one natural tone instead of stopping at every line break. A heading, a table or a `[pause]` still ends it, and the highlight stays on the line where the sentence starts.
+
 ## [0.12.18] - 2026-11-27
 
 ### Fixed

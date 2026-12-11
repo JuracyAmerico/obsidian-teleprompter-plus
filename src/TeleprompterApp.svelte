@@ -3497,9 +3497,12 @@
       ttsSentenceElements.push(owner)
       currentSectionSentences.push(sentence)
     }
+    // Hands back the unfinished sentence and clears it. A function, so TypeScript does not narrow carry to null
+    // after flushCarry() and the loop below (svelte-check: "Property el does not exist on type never").
+    const takeCarry = (): { text: string; el: HTMLElement } | null => { const held = carry; carry = null; return held }
     const flushCarry = () => {
-      if (carry) pushSentence(carry.text, carry.el)
-      carry = null
+      const held = takeCarry()
+      if (held) pushSentence(held.text, held.el)
     }
 
     let currentHeading = ''
@@ -3597,9 +3600,9 @@
       const text = spokenTextOf(el)
       if (!text) { if (pauseAfterBlockMs) flushCarry(); pendingPauseMs += pauseAfterBlockMs; continue }
 
-      const owner: HTMLElement = carry?.el ?? el
-      const joined = carry ? `${carry.text} ${text}` : text
-      carry = null
+      const held = takeCarry()
+      const owner: HTMLElement = held?.el ?? el
+      const joined = held ? `${held.text} ${text}` : text
       const sentences = splitSentences(joined).filter(x => x.trim())
       sentences.forEach((sentence, i) => {
         const last = i === sentences.length - 1

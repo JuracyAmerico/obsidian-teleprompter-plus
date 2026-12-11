@@ -1,6 +1,6 @@
 // The Obsidian review bot's "Full scanner-equivalent configuration", copied verbatim from
 // eslint-plugin-obsidianmd docs/configuration.md (0.6.0). Do not edit it to quiet a rule.
-// Everything this project adds is in the one block marked "Project addition" below.
+// Everything this project adds is in the blocks marked "Project addition" below.
 // eslint.config.mjs
 import { defineConfig, globalIgnores } from "eslint/config";
 import obsidianmd from "eslint-plugin-obsidianmd";
@@ -98,6 +98,11 @@ export default defineConfig([
       noInlineConfig: true,
     },
   },
+
+  // Project addition (not in the bot's config): the local docs build (mkdocs) writes site/ and
+  // .venv-docs/, both in .gitignore, so the review bot, which scans the repository, never sees them.
+  // Without this, a docs build put 45 errors from third-party JavaScript into the lint (2026-12-10).
+  globalIgnores(["site", ".venv-docs"]),
 
   globalIgnores([
     // Not in the scanner's list: the scanner recognises bundled and minified

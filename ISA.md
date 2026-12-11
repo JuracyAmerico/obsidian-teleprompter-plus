@@ -331,6 +331,10 @@ Goal: a careful reviewer who installs T+ fresh and reads ATTACKSURFACE.md finds 
 
 - [x] ISC-228: a sentence broken over several prompter lines is sent to the voice as one sentence, so it keeps one rising and falling tone instead of ending at every line break. A line that does not end with . ? ! … : or ; is joined to the next line; a heading, a table or a `[pause]` cue ends it. Highlight stays on the line where the sentence starts. Source: Américo, 2026-12-09, "seems not human natural"; 50 of the 111 lines in his intro script stop in the middle of a sentence. Falsifier: "Five years in sales operations / at Mars in Brazil." is read with a stop after "operations". Evidence 2026-12-09 17:20: his script read through BlackHole, whisper: "Five years in sales operations at Mars in Brazil." as one segment; `endsSentence` test 1/1; suite 1267 pass, 2 fail (the same icon tests that failed before).
 
+### Release 0.12.19 gates (2026-12-10, Américo: "Fix the two blockers and prepare 0.12.19" → "Y")
+
+- [x] ISC-229: `bun scripts/verify.ts` passes all six gates on the 0.12.19 candidate (deps, freshness, check, test, lint, build). Found red on 2026-12-10 for three reasons, none in the read-aloud behaviour: (1) svelte-check: 2 errors at TeleprompterApp.svelte 3600–3601, ISC-228 left `carry` narrowed to `never` after `flushCarry()`; fixed with `takeCarry()`, which returns the held sentence and clears it. (2) node_modules had drifted from bun.lock (eslint-plugin-no-unsanitized missing, so lint could not load the bot's config and two icon tests failed); `bun install --frozen-lockfile` restored it, no version changed. (3) a local mkdocs build left site/ and .venv-docs/ (both in .gitignore) and `eslint .` reported 45 errors in their third-party JavaScript; a marked Project addition block now ignores both, and the bot's own block is unchanged. Evidence: "verify passed: deps, freshness, check, test, lint, build"; tests 1269 pass, 0 fail; lint 0 errors, 66 warnings.
+
 ## Anti-criteria
 
 - ANTI-1: a floating window that cannot be unlocked: no path may start locked or leave the window click-through after `exit()`.
