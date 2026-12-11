@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.19] - 2026-12-11
+
 ### Added
 - **Read headings aloud can be turned off.** Settings → Read aloud → Content filtering → Read headings aloud. It is on by default, so nothing changes unless you turn it off; off, read-aloud speaks only your script and skips each section's heading.
 - **`[pause]` in your script is real silence when read aloud.** `[pause]` is 1 second; `[pause 2s]`, `[pause 1.5 s]` or `[pause 800ms]` is that long (up to 10 seconds); `[short pause]` and `[beat]` are half a second; `[long pause]` is 2 seconds. The silence costs no ElevenLabs characters and works with every voice engine, and pause, stop or a jump cancels it.
