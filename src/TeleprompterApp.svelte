@@ -7441,7 +7441,8 @@
         class:align-right={textAlignment === 'right'}
         class:align-rtl={textAlignment === 'rtl'}
         ondblclick={handleDoubleClickToEdit}
-        style="--base-font-size: {fontSize}px; --line-height: {lineHeight}; padding: {paddingTop}px {paddingRight}px {paddingBottom}px {paddingLeft}px; letter-spacing: {letterSpacing}px; opacity: {opacity / 100}; font-family: {fontFamily}; color: {textColor}; background-color: {backgroundColor};">
+        style="--base-font-size: {fontSize}px; --line-height: {lineHeight}; padding: {paddingTop}px {paddingRight}px {paddingBottom}px {paddingLeft}px; letter-spacing: {letterSpacing}px; opacity: {opacity / 100}; color: {textColor}; background-color: {backgroundColor};"
+        style:font-family={fontFamily}>
         {#if viewMode === 'rendered'}
           {@html renderedHTML}
         {:else}

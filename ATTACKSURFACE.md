@@ -16,7 +16,7 @@ Five attackers, from the least to the most trusted. Each surface below names the
 | **Vault content author** | Notes, PDFs, images and other files in a vault you open: a shared or synced vault, a downloaded folder of notes, a Git repo of notes | **Yes.** Opening or prompting their files must not run code, reach the network or change settings. |
 | **Settings-file author** | A settings export or profile file you import, or a profile in a `data.json` they share | **Yes.** Importing or applying it must not take secrets or widen network use without your yes (SURF-17). |
 | **LAN device** | Any device on the network the computer is on (home Wi-Fi, a café, a conference) | **Yes.** Only reaches the plugin when you set the server host off loopback (SURF-12). |
-| **Local web page** | A page open in a browser on this computer | **Yes.** Public sites are refused (SURF-01, SURF-13); pages with a local or private address are not (SURF-13). |
+| **Local web page** | A page open in a browser on this computer | **Yes.** Public sites are refused (SURF-01, SURF-13); since 0.12.20 a page on a private address is refused too, unless it is on loopback (SURF-13). Any page can fire the `obsidian://teleprompter-plus` link; since 0.12.20 it opens only a note it names exactly and asks before playing. |
 | **Local process** | A program running as you on this computer | **Partly.** It can already do what you can, so it is out of scope except where the plugin lends it something it would not have: a key-free control channel (SURF-01) and the microphone (SURF-07). |
 | **Someone with the computer** | Your unlocked computer or its disk | Out of scope as an attacker; listed so you know what is on disk (§ Data at rest). |
 
@@ -54,7 +54,7 @@ vault with `.obsidian` committed) can replace the plugin itself, so `data.json` 
 | SURF-10 | OBS WebSocket (outbound) | Whoever is at the OBS host | Low | Low | By design |
 | SURF-11 | `voice-trace.jsonl` (opt-in diagnostics) | Anyone who reads the vault's `.obsidian` folder | Medium | Low | Capped and opt-in in 0.12.18 |
 | SURF-12 | Server on the LAN and the remote key | LAN device | High | Medium | Key since 0.12.10; residuals below |
-| SURF-13 | Host and Origin policy | Local web page with a private address | Medium | Low | One availability gap, one open fix |
+| SURF-13 | Host and Origin policy | Local web page with a private address | Medium | Low | Loopback Origin rule in 0.12.20; one availability gap |
 | SURF-14 | Saved read-aloud audio (IndexedDB) | Someone with the computer; other plugins | Low | Low | By design, disclosed |
 | SURF-15 | Take log `takes.json` | Anyone who reads the vault's `.obsidian` folder | Info | Info | By design |
 | SURF-16 | Loading the `ws` module | Clean install (availability); local process (code on disk) | Medium | None | Bundled in 0.12.18 |
@@ -256,10 +256,10 @@ Setting it in the field shows a Notice (`src/settings.ts:2587`); applying it fro
 `isLocalHostname` (`src/net-access.ts:37-59`) accepts `localhost`, `*.localhost`, `::1`, fc00::/7, fe80::/10, and IPv4 in 127/8, 10/8,
 172.16/12, 192.168/16 and 169.254/16 (`:52-56`), also as IPv4-mapped IPv6. Every other name, every hostname included, is refused.
 
-- **Private-address pages pass the Origin check (open fix).** A page whose Origin is a private address (a router's admin page, a device's web
-  page, a dev server on `localhost:3000`) is allowed, because the phone page itself has a LAN Origin. In a browser on this computer it connects over
-  loopback, so it needs no key (SURF-01). Fix, not applied: for a loopback socket, accept only no Origin or a loopback Origin; the phone, which is
-  not loopback, keeps the LAN rule and the key.
+- **Private-address pages on a loopback socket: fixed in 0.12.20.** Before, a page whose Origin was a private address (a router's admin page,
+  a café's captive portal, an iframe injected from `http://10.0.0.1`) passed, and over loopback it needed no key (SURF-01). Now
+  `isWebSocketOriginAllowedFor` (`src/net-access.ts`) gives a loopback socket the strict rule: no Origin or a loopback Origin only; anything else
+  is closed with `4403`. The phone, which is not loopback, keeps the private-address rule and the key. Found by the 2026-12-13 audit (SEC-01).
 - **Tailscale and `.local` do not reach the phone page.** 100.64.0.0/10 addresses, `*.local` and `*.ts.net` names are not in the list, so the
   page answers `403` to them, key or not. A script (no Origin, and the `ws` library handles the upgrade without the Host check) reaches the key
   check and connects with the right key; this was shown in a stand-in server with the same wiring on 2026-11-26, not inside Obsidian.
@@ -348,7 +348,7 @@ venv's packages and in Hugging Face.
 1. ~~SURF-05, SURF-06, SURF-06b~~: done (0.11.4, 0.11.6).
 2. ~~SURF-12 item 2 (remote key in exports)~~: done in 0.12.14.
 3. ~~SURF-16, SURF-17, SURF-11~~: done in 0.12.18.
-4. **SURF-13**: for loopback sockets, accept only an absent or loopback Origin. This also closes most of SURF-01's residual.
+4. ~~SURF-13 (loopback sockets take only an absent or loopback Origin)~~: done in 0.12.20.
 5. **SURF-12 items 1, 3 and 4**: a "new remote key" button; answer `/health` only on loopback; set `maxPayload` on the server and count
    waiting sockets toward the limit.
 6. **SURF-07**: delete `teleprompter-stt-context.txt` when voice tracking stops.

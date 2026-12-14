@@ -16,7 +16,7 @@ import type { TakeCard } from './takes'
 import type { Plugin } from 'obsidian'
 import { loadWebSocketModule, getDiagnostics } from './websocket-loader'
 import { REMOTE_INTERFACE_HTML } from './remote-interface'
-import { isWebSocketOriginAllowed, isHttpHostAllowed } from './net-access'
+import { isWebSocketOriginAllowedFor, isHttpHostAllowed } from './net-access'
 import { REMOTE_SERVER_MODULE_LOAD_ERROR_PREFIX } from './remote-server-errors'
 
 // Declare require for runtime module loading (Obsidian/Electron environment)
@@ -620,11 +620,12 @@ export class TeleprompterWebSocketServer {
 	 * Handle new client connection
 	 */
 	private handleConnection(ws: WebSocketInstance, request?: IncomingMessage): void {
-		// Reject Cross-Site WebSocket Hijacking: a browser mounting one always sends an Origin,
-		// and it will be a public site, not a local address. Non-browser clients (Stream Deck)
-		// send no Origin and pass. See net-access.ts.
+		// Reject Cross-Site WebSocket Hijacking: a browser mounting one always sends an Origin.
+		// Non-browser clients (Stream Deck) send no Origin and pass. A socket from this computer
+		// needs no remote key, so it only takes a loopback Origin (ISC-231); see net-access.ts.
 		const origin = request?.headers?.origin
-		if (!isWebSocketOriginAllowed(Array.isArray(origin) ? origin[0] : origin)) {
+		const fromThisComputer = isLoopbackAddress(request?.socket?.remoteAddress)
+		if (!isWebSocketOriginAllowedFor(Array.isArray(origin) ? origin[0] : origin, fromThisComputer)) {
 			console.debug(`[TeleprompterWS] Rejected WebSocket from disallowed origin: ${String(origin)}`)
 			ws.close(4403, 'Origin not allowed')
 			return
@@ -638,7 +639,7 @@ export class TeleprompterWebSocketServer {
 
 		// If auth is required, wait for auth message. A client off this computer must send the remote
 		// key when one is set (ISC-158); loopback clients (the Stream Deck) only need authToken.
-		const offMachine = !isLoopbackAddress(request?.socket?.remoteAddress)
+		const offMachine = !fromThisComputer
 		const requiredToken = this.config.authToken || (offMachine ? this.config.remoteKey : '')
 		if (requiredToken) {
 			const authTimeout = setTimeout(() => {

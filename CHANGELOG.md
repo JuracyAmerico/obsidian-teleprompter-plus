@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **A web page on your network can no longer drive the prompter.** On café, hotel or conference Wi-Fi, a page on a private address (a captive portal, a router page) could connect to the remote server on this computer without the remote key and open notes, change the script, turn on the microphone or start OBS. A connection from this computer now accepts only a local page, or no page at all (the Stream Deck); the phone remote works as before, with its key.
+- **A link cannot start playback, or OBS, without asking.** An `obsidian://teleprompter-plus` link with `play=true` now asks before it plays, and says when OBS would start recording or streaming. A link opens only the note it names exactly; before, `note=a` opened the first note whose path contained an "a".
+- **An imported profile cannot add styles through the font setting.** The font family accepts only a list of font names, and reaches the page as one font setting, so a shared profile cannot load an outside image to learn when you rehearse or cover the prompter.
+
+### Fixed
+- **A damaged settings file is kept, not overwritten.** If Obsidian cannot read the plugin's settings file, the plugin now keeps a copy (`data.json.corrupt-<date>`) and tells you where, before it starts with default settings. Before, your API key, OBS password, profiles and reading positions were replaced with defaults within a second.
+- **A bad imported toolbar layout no longer stops the plugin from loading.** A settings file with a toolbar layout in the wrong shape now falls back to the default layout instead of breaking every start.
+
 ## [0.12.19] - 2026-12-11
 
 ### Added

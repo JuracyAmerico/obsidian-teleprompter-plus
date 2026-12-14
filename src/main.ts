@@ -10,6 +10,9 @@ import { migrateKeepAwakeSetting } from './wake-hold'
 import { withMissingDefaultHotkeys } from './pedal-keys'
 import { OBSService, type OBSState } from './obs-service'
 import { WhatsNewModal } from './whats-new-modal'
+import { ConfirmModal } from './confirm-modal'
+import { findLinkedNote, isFontFamilyList, linkPlayConsequences } from './protocol-link'
+import { preserveUnreadableSettings, validSettingsUI, validToolbarLayout, type SettingsAdapter } from './settings-recovery'
 import { describeRemoteServerStartFailure } from './remote-server-errors'
 import { canRunDesktopMachinery, showsMobileInterface } from './platform/device'
 import { installPhoneLog } from './platform/phone-log'
@@ -1472,16 +1475,43 @@ Use this address to connect from external devices.`
 	 * Load settings from disk with validation
 	 */
 	async loadSettings(): Promise<void> {
-		const loadedData = (await this.loadData()) as Partial<TeleprompterSettings> | null
+		const loadedData = (await this.loadData()) as Partial<TeleprompterSettings> | null | undefined
+		// loadData() gives nothing both for a fresh install and for a data.json Obsidian could not
+		// parse. In the second case keep a copy before anything saves over it (ISC-234).
+		// Test doubles build the plugin with no app or manifest; Obsidian always passes both.
+		const host = this as { app?: { vault?: { adapter?: SettingsAdapter; configDir?: string } }; manifest?: { dir?: string; id?: string } }
+		const adapter = host.app?.vault?.adapter
+		const dir = host.manifest?.dir ?? (host.manifest?.id && host.app?.vault?.configDir
+			? `${host.app.vault.configDir}/plugins/${host.manifest.id}` : undefined)
+		if ((loadedData === null || loadedData === undefined) && adapter && dir) {
+			const recovery = await preserveUnreadableSettings(adapter, dir)
+			if (recovery.kind === 'saved-copy') {
+				new Notice(`Teleprompter Plus could not read its settings file, so it started with default settings. Your old file is kept as ${recovery.copyPath}.`, 0)
+			} else if (recovery.kind === 'unsaved') {
+				this.saveBlocked = true
+				console.error('[Teleprompter Plus]', recovery.reason)
+				new Notice('Teleprompter Plus could not read its settings file and could not back it up, so it will not save settings until Obsidian restarts.', 0)
+			}
+		}
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, loadedData ?? {})
 
 		// Validate and sanitize loaded settings
 		this.validateSettings()
 		this.applyAudioCacheCap()
 
-		// Migrate: add TTS toolbar control if not present in any layout section
-		this.migrateToolbarControls()
+		// Migrate: add TTS toolbar control if not present in any layout section. A migration that
+		// throws must not stop the plugin from loading (ISC-235).
+		try {
+			this.migrateToolbarControls()
+		} catch (error) {
+			console.error('[Teleprompter Plus] settings migration failed', error)
+			this.settings.toolbarLayout = structuredClone(DEFAULT_SETTINGS.toolbarLayout)
+			new Notice('Teleprompter Plus reset its toolbar layout, which could not be read.')
+		}
 	}
+
+	/** Set when an unreadable data.json could not be backed up: nothing may overwrite it. */
+	private saveBlocked = false
 
 	/**
 	 * Settings from outside the settings tab (an imported file, a profile): they pass the same
@@ -1529,6 +1559,9 @@ Use this address to connect from external devices.`
 
 		s.notePositions = validPositions(s.notePositions)
 		s.customHotkeys = withMissingDefaultHotkeys(s.customHotkeys, d.customHotkeys)
+		// Nested shapes a settings file can carry (ISC-235): wrong ones fall back to defaults
+		s.toolbarLayout = validToolbarLayout(s.toolbarLayout, d.toolbarLayout)
+		s.settingsUI = validSettingsUI(s.settingsUI, d.settingsUI)
 		if (!['hide', 'dim', 'show'].includes(s.stageCueDisplay)) s.stageCueDisplay = d.stageCueDisplay
 		s.hideCallouts = s.hideCallouts === true
 		s.voiceTrace = s.voiceTrace === true
@@ -1564,11 +1597,9 @@ Use this address to connect from external devices.`
 		if (!colorPattern.test(s.textColor)) s.textColor = d.textColor
 		if (!colorPattern.test(s.backgroundColor)) s.backgroundColor = d.backgroundColor
 
-		// Validate font family (limit length, remove dangerous chars)
-		if (typeof s.fontFamily !== 'string' || s.fontFamily.length > 100) {
-			s.fontFamily = d.fontFamily
-		}
-		s.fontFamily = s.fontFamily.replace(/[<>'"\\]/g, '')
+		// Font family: a font list only (ISC-233, audit SEC-02). No ; : ( so an imported profile
+		// cannot add CSS declarations such as background:url(...); quotes stay, presets need them.
+		if (!isFontFamilyList(s.fontFamily)) s.fontFamily = d.fontFamily
 
 		// Validate voice tracking language
 		if (!isValidVoiceLanguageSetting(s.voiceTrackingLanguage)) {
@@ -1636,6 +1667,7 @@ Use this address to connect from external devices.`
 	 */
 	async saveSettings(): Promise<void> {
 		this.applyAudioCacheCap()
+		if (this.saveBlocked) return
 		await this.saveData(this.settings)
 	}
 
@@ -1754,23 +1786,8 @@ Use this address to connect from external devices.`
 				return
 			}
 
-			// Try to find the file
-			let file = this.app.vault.getAbstractFileByPath(notePath)
-
-			// If not found with exact path, try adding .md extension
-			if (!file && !notePath.endsWith('.md')) {
-				file = this.app.vault.getAbstractFileByPath(`${notePath}.md`)
-			}
-
-			// If still not found, search by name
-			if (!file) {
-				const files = this.app.vault.getMarkdownFiles()
-				const searchName = notePath.toLowerCase().replace('.md', '')
-				file = files.find(f =>
-					f.basename.toLowerCase() === searchName ||
-					f.path.toLowerCase().includes(searchName)
-				) || null
-			}
+			// Exact path, path + .md, or a basename only one note has; never a substring (ISC-232)
+			const file = findLinkedNote(this.app.vault.getMarkdownFiles(), notePath)
 
 			if (file && file instanceof TFile) {
 				// Pin this file to the teleprompter
@@ -1817,13 +1834,17 @@ Use this address to connect from external devices.`
 			}
 		}
 
-		// Handle play parameter
+		// Handle play parameter. Any web page can fire this link and playback can start OBS, so
+		// play from a link waits for the user's yes (ISC-232, audit PRIV-01).
 		if (params.play === 'true') {
-			// If countdown was set, it will handle starting
-			// Otherwise, start immediately
-			if (!params.countdown) {
-				window.dispatchEvent(new CustomEvent('teleprompter:play'))
-			}
+			const what = params.note ? `"${this.sanitizeForDisplay(params.note)}"` : 'the teleprompter'
+			new ConfirmModal(
+				this.app,
+				`A link asks to start playing ${what}. Start now?`,
+				() => window.dispatchEvent(new CustomEvent('teleprompter:play')),
+				undefined,
+				linkPlayConsequences(this.settings),
+			).open()
 		} else if (params.play === 'false') {
 			window.dispatchEvent(new CustomEvent('teleprompter:pause'))
 		}

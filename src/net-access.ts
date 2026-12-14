@@ -89,6 +89,31 @@ export function isWebSocketOriginAllowed(origin: string | undefined | null): boo
   return isLocalHostname(hostname);
 }
 
+/** Is this hostname loopback only (127/8, ::1, ::ffff:127.x, localhost, *.localhost)? */
+export function isLoopbackHostname(hostname: string): boolean {
+  const h = normalizeHostname(hostname);
+  if (h === 'localhost' || h.endsWith('.localhost') || h === '::1') return true;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(h);
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(mapped ? mapped[1] : h);
+}
+
+/**
+ * The Origin rule for one connection (ISC-231). A socket from this computer skips the remote key,
+ * so it gets the strict rule: no Origin (Stream Deck, native clients) or a loopback Origin. Before,
+ * a page on a private address (a café router, a captive portal, an iframe on http://10.0.0.1)
+ * reached the key-free loopback server (SURF-13, audit SEC-01, 2026-12-13). A socket from another
+ * device keeps the private-address rule, and the remote key still applies to it.
+ */
+export function isWebSocketOriginAllowedFor(
+  origin: string | undefined | null,
+  fromThisComputer: boolean,
+): boolean {
+  if (!isWebSocketOriginAllowed(origin)) return false;
+  if (!origin || !fromThisComputer) return true;
+  const hostname = originHostname(origin);
+  return hostname !== null && isLoopbackHostname(hostname);
+}
+
 /**
  * Should an HTTP request with this Host header be served? Absent Host (HTTP/1.0, non-browser)
  * => allow. A present Host must be local — this is the DNS-rebinding defense.

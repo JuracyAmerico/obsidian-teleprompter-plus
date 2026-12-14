@@ -6,7 +6,32 @@
  * a real attacker origin that MUST be refused, or a legitimate local client that MUST keep working.
  */
 import { describe, expect, test } from 'bun:test';
-import { isHttpHostAllowed, isLocalHostname, isWebSocketOriginAllowed } from './net-access';
+import { isHttpHostAllowed, isLocalHostname, isWebSocketOriginAllowed, isWebSocketOriginAllowedFor } from './net-access';
+
+// ISC-231 (audit SEC-01, 2026-12-13): a socket from this computer needs no remote key, so a page
+// on a private address (café router, captive portal, injected iframe) must not reach it.
+describe('isWebSocketOriginAllowedFor', () => {
+  test('a loopback socket refuses a private-address Origin', () => {
+    for (const o of ['http://192.168.1.1', 'http://10.0.0.1', 'http://172.16.0.1:8080', 'http://169.254.1.1', 'http://[fd00::1]']) {
+      expect(isWebSocketOriginAllowedFor(o, true)).toBe(false);
+    }
+  });
+  test('a loopback socket keeps no Origin and loopback Origins', () => {
+    for (const o of [undefined, '', 'http://127.0.0.1:8765', 'http://localhost:8765', 'http://app.localhost', 'http://[::1]:8765']) {
+      expect(isWebSocketOriginAllowedFor(o, true)).toBe(true);
+    }
+  });
+  test('a socket from another device keeps the private-address rule (the key still applies)', () => {
+    expect(isWebSocketOriginAllowedFor('http://192.168.1.5:8765', false)).toBe(true);
+    expect(isWebSocketOriginAllowedFor('https://evil.example', false)).toBe(false);
+    expect(isWebSocketOriginAllowedFor('null', true)).toBe(false);
+  });
+  test('the server uses the per-connection rule', async () => {
+    const src = await Bun.file(new URL('./websocket-server.ts', import.meta.url)).text();
+    expect(src).toContain('isWebSocketOriginAllowedFor(');
+    expect(src).not.toMatch(/[^r]isWebSocketOriginAllowed\(/);
+  });
+});
 
 describe('isLocalHostname', () => {
   const local = [
