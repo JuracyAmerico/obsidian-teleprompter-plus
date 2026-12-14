@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.20] - 2026-12-13
+
 ### Security
 - **A web page on your network can no longer drive the prompter.** On café, hotel or conference Wi-Fi, a page on a private address (a captive portal, a router page) could connect to the remote server on this computer without the remote key and open notes, change the script, turn on the microphone or start OBS. A connection from this computer now accepts only a local page, or no page at all (the Stream Deck); the phone remote works as before, with its key.
 - **A link cannot start playback, or OBS, without asking.** An `obsidian://teleprompter-plus` link with `play=true` now asks before it plays, and says when OBS would start recording or streaming. A link opens only the note it names exactly; before, `note=a` opened the first note whose path contained an "a".
