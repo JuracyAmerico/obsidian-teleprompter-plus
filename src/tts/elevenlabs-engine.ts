@@ -18,8 +18,11 @@
  * afterwards is dropped unplayed, its failure is not reported, and its clip can never fire the
  * end callback. A pause() during a fetch holds the clip when it arrives; resume() starts it.
  *
- * Word-level "karaoke" highlighting through the /with-timestamps endpoint is not implemented:
- * highlighting is per sentence. See
+ * Practice and Flow (options.passage) fetch several sentences as one recording through the
+ * /with-timestamps endpoint, with the place each sentence ends in it. speak() still means one
+ * sentence: at its end the engine calls back while the clip plays on, and when the next speak() asks
+ * for the sentence that follows in the same recording the clip simply continues; otherwise it stops
+ * there, in the silence between the two. Word-level highlighting is not implemented. See
  * https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps
  */
 
@@ -28,6 +31,8 @@ import type { RequestUrlParam } from 'obsidian'
 import type { TTSEngine, TTSVoice, SpeakOptions } from './tts-types'
 import { buildSpeechBody, speechCacheKey } from './elevenlabs-request'
 import type { SpeechContext } from './elevenlabs-request'
+import { base64ToBytes, packPassage, passageText, sentenceCuts, snapToSilence, unpackPassage } from './passages'
+import type { Alignment, PassagePart } from './passages'
 import { sharedSpeechAudioStore } from './speech-audio-store'
 import type { SpeechAudioStore } from './speech-audio-store'
 
@@ -35,6 +40,10 @@ const API_BASE = 'https://api.elevenlabs.io/v1'
 const OUTPUT_FORMAT = 'mp3_44100_128'
 const MIN_RATE = 0.5
 const MAX_RATE = 2.0
+/** A recording this close to a sentence's start is already there: seeking would only click. */
+const SEEK_TOLERANCE_S = 0.15
+/** The audio clock is read again this often while it has not reached the cut. */
+const MIN_CUT_CHECK_MS = 10
 
 /** Configuration injected by the engine factory from plugin settings. */
 export interface ElevenLabsConfig {
@@ -48,6 +57,8 @@ export interface ElevenLabsConfig {
 /** The part of an HTMLAudioElement this engine uses. */
 export interface PlayableAudio {
 	playbackRate: number
+	currentTime: number
+	readonly duration: number
 	onended: ((event: Event) => unknown) | null
 	onerror: ((event: Event | string) => unknown) | null
 	play(): Promise<void>
@@ -122,6 +133,8 @@ interface Clip {
 	loaded: LoadedAudio
 	resolve: () => void
 	reject: (error: Error) => void
+	/** Set when the clip is a passage: which sentence is being spoken, and where each one ends. */
+	passage?: { key: string; cuts: number[]; position: number }
 }
 
 export class ElevenLabsEngine implements TTSEngine {
@@ -135,7 +148,14 @@ export class ElevenLabsEngine implements TTSEngine {
 	private io: ElevenLabsIO
 	private store: SpeechAudioStore | null
 
-	private endCallback: (() => void) | null = null
+	readonly speaksPassages = true
+
+	private endCallback: ((spokenMs?: number) => void) | null = null
+	private startCallback: (() => void) | null = null
+	/** Fires where the current sentence of a passage ends. */
+	private cutTimer: ReturnType<typeof setTimeout> | null = null
+	/** Passages whose timing did not cover their text: read by sentence, and never paid for again. */
+	private untimed: Set<string> = new Set()
 	/** The clip of the current turn, from the moment its bytes arrive until it ends or is stopped. */
 	private clip: Clip | null = null
 	/** Bumped by stop() and by every speak(): a fetch from an older turn is dropped when it lands. */
@@ -196,7 +216,11 @@ export class ElevenLabsEngine implements TTSEngine {
 	 * Resolves when the clip ends or this turn is stopped or replaced; rejects only when this turn's
 	 * own request or playback fails. A superseded turn never plays and never reports.
 	 */
-	async speak(text: string, options: SpeakOptions): Promise<void> {
+	speak(text: string, options: SpeakOptions): Promise<void> {
+		return options.passage ? this.speakPart(text, options, options.passage) : this.speakSentence(text, options)
+	}
+
+	private async speakSentence(text: string, options: SpeakOptions): Promise<void> {
 		this.endTurn()
 		const turn = this.turn
 		this.rate = clampRate(options.rate || 1)
@@ -212,8 +236,50 @@ export class ElevenLabsEngine implements TTSEngine {
 		return this.playBytes(bytes)
 	}
 
+	/** One sentence of a passage: the recording on hand plays on or moves to it, else it is loaded. */
+	private async speakPart(text: string, options: SpeakOptions, part: PassagePart): Promise<void> {
+		const key = this.passageKey(part)
+		const clip = this.clip
+		if (clip?.passage?.key === key) {
+			this.turn++
+			this.paused = false
+			this.rate = clampRate(options.rate || 1)
+			clip.loaded.audio.playbackRate = this.rate
+			clip.resolve()
+			return new Promise<void>((resolve, reject) => {
+				clip.resolve = resolve
+				clip.reject = reject
+				this.moveTo(clip, part.position)
+				this.start(clip)
+			})
+		}
+
+		this.endTurn()
+		const turn = this.turn
+		this.rate = clampRate(options.rate || 1)
+		let passage: ReturnType<typeof unpackPassage>
+		try {
+			passage = await this.passageFor(key, part)
+		} catch (err) {
+			if (turn !== this.turn) return
+			throw err instanceof Error ? err : new Error(messageOf(err))
+		}
+		if (turn !== this.turn) return
+		if (!passage) {
+			const paused = this.paused
+			const spoken = this.speakSentence(text, options)
+			if (paused) this.pause()
+			return spoken
+		}
+		return this.playBytes(passage.audio, { key, cuts: passage.cuts, position: part.position })
+	}
+
 	/** Pre-warm the cache for the next sentence so the following speak() is instant. */
 	hintNext(text: string, options: SpeakOptions): void {
+		if (options.passage) {
+			void this.passageFor(this.passageKey(options.passage), options.passage).catch(() => { /* retried by speak() */ })
+			return
+		}
 		const key = this.cacheKey(text, options)
 		if (this.cache.has(key) || this.inflight.has(key)) return
 		// Fire-and-forget: speak() makes its own request for this sentence and reports that one.
@@ -224,6 +290,7 @@ export class ElevenLabsEngine implements TTSEngine {
 	pause(): void {
 		if (this.paused) return
 		this.paused = true
+		this.clearCut()
 		this.clip?.loaded.audio.pause()
 	}
 
@@ -240,7 +307,9 @@ export class ElevenLabsEngine implements TTSEngine {
 	/** Takes effect on the clip already playing, not only the next one. */
 	setRate(rate: number): void {
 		this.rate = clampRate(rate)
-		if (this.clip) this.clip.loaded.audio.playbackRate = this.rate
+		if (!this.clip) return
+		this.clip.loaded.audio.playbackRate = this.rate
+		if (!this.paused) this.watchCut(this.clip)
 	}
 
 	async getVoices(): Promise<TTSVoice[]> {
@@ -269,8 +338,12 @@ export class ElevenLabsEngine implements TTSEngine {
 		return voices
 	}
 
-	onEnd(callback: () => void): void {
+	onEnd(callback: (spokenMs?: number) => void): void {
 		this.endCallback = callback
+	}
+
+	onStart(callback: () => void): void {
+		this.startCallback = callback
 	}
 
 	/** Sentence-level highlighting only; see the file header for the word-level endpoint. */
@@ -281,6 +354,7 @@ export class ElevenLabsEngine implements TTSEngine {
 	destroy(): void {
 		this.endTurn()
 		this.endCallback = null
+		this.startCallback = null
 		this.cache.clear()
 		this.inflight.clear()
 		this.voicesCache = null
@@ -290,6 +364,20 @@ export class ElevenLabsEngine implements TTSEngine {
 
 	private cacheKey(text: string, context: SpeechContext): string {
 		return speechCacheKey(this.modelId, this.voiceId, text, context, this.stability, this.similarity)
+	}
+
+	private passageKey(part: PassagePart): string {
+		return `passage:${this.cacheKey(JSON.stringify(part.sentences), part)}`
+	}
+
+	/** The passage's recording and cuts, or null when it has to be read by sentence. */
+	private async passageFor(key: string, part: PassagePart): Promise<ReturnType<typeof unpackPassage>> {
+		if (this.untimed.has(key)) return null
+		const packed = await this.cachedOr(key, () => this.fetchPassage(part))
+		if (packed.byteLength > 0) return unpackPassage(packed)
+		this.cache.delete(key)
+		this.untimed.add(key)
+		return null
 	}
 
 	/** Network failures (offline, DNS) throw instead of returning a status: name the engine in them. */
@@ -303,13 +391,16 @@ export class ElevenLabsEngine implements TTSEngine {
 
 	/** MP3 bytes for a sentence: from the cache, from a request already on the wire, or a new request. */
 	private synthesize(text: string, context: SpeechContext): Promise<ArrayBuffer> {
-		const key = this.cacheKey(text, context)
+		return this.cachedOr(this.cacheKey(text, context), () => this.fetchSpeech(text, context))
+	}
+
+	private cachedOr(key: string, fetchBytes: () => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
 		const cached = this.cache.get(key)
 		if (cached) return Promise.resolve(cached)
 		const pending = this.inflight.get(key)
 		if (pending) return pending
 
-		const request = this.storedOrFetched(key, text, context)
+		const request = this.storedOrFetched(key, fetchBytes)
 			.then((bytes) => {
 				this.cache.set(key, bytes)
 				return bytes
@@ -322,13 +413,13 @@ export class ElevenLabsEngine implements TTSEngine {
 	}
 
 	/** The persistent store first; on a miss the network, and what it returns is saved for next time. */
-	private async storedOrFetched(key: string, text: string, context: SpeechContext): Promise<ArrayBuffer> {
+	private async storedOrFetched(key: string, fetchBytes: () => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
 		const store = this.store
-		if (!store) return this.fetchSpeech(text, context)
+		if (!store) return fetchBytes()
 		const stored = await this.readStored(store, key)
 		if (stored) return stored
-		const bytes = await this.fetchSpeech(text, context)
-		void store.put(key, bytes).catch(() => { /* a clip that was not kept is fetched again */ })
+		const bytes = await fetchBytes()
+		if (bytes.byteLength > 0) void store.put(key, bytes).catch(() => { /* a clip that was not kept is fetched again */ })
 		return bytes
 	}
 
@@ -340,14 +431,34 @@ export class ElevenLabsEngine implements TTSEngine {
 		}
 	}
 
+	/** A passage packed with its cuts; no bytes when the timing that came back does not fit the text. */
+	private async fetchPassage(part: PassagePart): Promise<ArrayBuffer> {
+		const res = await this.requestSpeech('/with-timestamps', 'application/json', passageText(part.sentences), part)
+		const body = res.json as { audio_base64?: string; alignment?: Alignment } | null
+		if (!body?.audio_base64) throw new Error('ElevenLabs: the server answered with no audio.')
+		const cuts = sentenceCuts(part.sentences, body.alignment)
+		if (!cuts) return new ArrayBuffer(0)
+		const audio = base64ToBytes(body.audio_base64)
+		return packPassage(audio, await cutsInSilence(audio, cuts))
+	}
+
 	private async fetchSpeech(text: string, context: SpeechContext): Promise<ArrayBuffer> {
+		const res = await this.requestSpeech('', 'audio/mpeg', text, context)
+		// Not instanceof: the buffer can come from another realm than this window's.
+		if (typeof res.arrayBuffer?.byteLength !== 'number' || res.arrayBuffer.byteLength === 0) {
+			throw new Error('ElevenLabs: the server answered with no audio.')
+		}
+		return res.arrayBuffer
+	}
+
+	private async requestSpeech(endpoint: string, accept: string, text: string, context: SpeechContext): Promise<ElevenLabsResponse> {
 		const res = await this.send({
-			url: `${API_BASE}/text-to-speech/${encodeURIComponent(this.voiceId)}?output_format=${OUTPUT_FORMAT}`,
+			url: `${API_BASE}/text-to-speech/${encodeURIComponent(this.voiceId)}${endpoint}?output_format=${OUTPUT_FORMAT}`,
 			method: 'POST',
 			headers: {
 				'xi-api-key': this.apiKey,
 				'Content-Type': 'application/json',
-				'Accept': 'audio/mpeg',
+				'Accept': accept,
 			},
 			body: JSON.stringify(buildSpeechBody({
 				text,
@@ -369,15 +480,11 @@ export class ElevenLabsEngine implements TTSEngine {
 			}
 			throw new Error(describeElevenLabsError(res.status, reason))
 		}
-		// Not instanceof: the buffer can come from another realm than this window's.
-		if (typeof res.arrayBuffer?.byteLength !== 'number' || res.arrayBuffer.byteLength === 0) {
-			throw new Error('ElevenLabs: the server answered with no audio.')
-		}
-		return res.arrayBuffer
+		return res
 	}
 
 	/** Plays this turn's bytes. Settles when the clip ends (resolve), fails (reject) or is stopped (resolve). */
-	private playBytes(bytes: ArrayBuffer): Promise<void> {
+	private playBytes(bytes: ArrayBuffer, passage?: Clip['passage']): Promise<void> {
 		return new Promise<void>((resolve, reject) => {
 			let loaded: LoadedAudio
 			try {
@@ -387,7 +494,7 @@ export class ElevenLabsEngine implements TTSEngine {
 				return
 			}
 
-			const clip: Clip = { loaded, resolve, reject }
+			const clip: Clip = { loaded, resolve, reject, passage }
 			// Only one clip ever sounds: whatever was here belongs to an ended turn.
 			const stale = this.clip
 			if (stale) {
@@ -399,16 +506,18 @@ export class ElevenLabsEngine implements TTSEngine {
 
 			loaded.audio.onended = () => {
 				if (this.clip !== clip) return
+				const spokenMs = this.spokenMs(clip, loaded.audio.duration)
 				this.release(clip)
 				this.paused = false
-				this.endCallback?.()
-				resolve()
+				this.endCallback?.(spokenMs)
+				clip.resolve()
 			}
 			loaded.audio.onerror = () => {
 				if (this.clip !== clip) return
 				this.release(clip)
-				reject(new Error('ElevenLabs: audio playback failed.'))
+				clip.reject(new Error('ElevenLabs: audio playback failed.'))
 			}
+			if (passage) this.moveTo(clip, passage.position)
 
 			// Paused while the bytes were on the way: hold the clip, resume() starts it.
 			if (!this.paused) this.start(clip)
@@ -416,6 +525,8 @@ export class ElevenLabsEngine implements TTSEngine {
 	}
 
 	private start(clip: Clip): void {
+		this.startCallback?.()
+		this.watchCut(clip)
 		clip.loaded.audio.play().catch((err: unknown) => {
 			// A pause or stop right after play() interrupts it; that is not a failure.
 			if (this.clip !== clip || this.paused) return
@@ -424,8 +535,54 @@ export class ElevenLabsEngine implements TTSEngine {
 		})
 	}
 
+	private static startOf(clip: Clip): number {
+		return clip.passage?.cuts[clip.passage.position - 1] ?? 0
+	}
+
+	private moveTo(clip: Clip, position: number): void {
+		if (!clip.passage) return
+		clip.passage.position = position
+		const at = ElevenLabsEngine.startOf(clip)
+		if (Math.abs(clip.loaded.audio.currentTime - at) > SEEK_TOLERANCE_S) clip.loaded.audio.currentTime = at
+	}
+
+	/** How long a passage's sentence took to say; a sentence spoken by itself is not measured. */
+	private spokenMs(clip: Clip, end: number): number | undefined {
+		if (!clip.passage || !Number.isFinite(end)) return undefined
+		return Math.max(0, end - ElevenLabsEngine.startOf(clip)) / this.rate * 1000
+	}
+
+	private clearCut(): void {
+		if (this.cutTimer) clearTimeout(this.cutTimer)
+		this.cutTimer = null
+	}
+
+	/** Waits for the end of the current sentence by the audio's own clock. The last one ends with the clip. */
+	private watchCut(clip: Clip): void {
+		this.clearCut()
+		const cut = clip.passage?.cuts[clip.passage.position]
+		if (cut === undefined) return
+		const left = (cut - clip.loaded.audio.currentTime) / this.rate * 1000
+		this.cutTimer = setTimeout(() => {
+			this.cutTimer = null
+			if (this.clip !== clip || this.paused) return
+			if (clip.loaded.audio.currentTime < cut) this.watchCut(clip)
+			else this.endPart(clip, cut)
+		}, Math.max(MIN_CUT_CHECK_MS, left))
+	}
+
+	/** A sentence of a passage ended. Whoever wants the next one asks during the callback; else it stops here. */
+	private endPart(clip: Clip, cut: number): void {
+		const turn = this.turn
+		const { resolve } = clip
+		this.endCallback?.(this.spokenMs(clip, cut))
+		if (turn === this.turn && this.clip === clip) clip.loaded.audio.pause()
+		resolve()
+	}
+
 	/** Silences a clip and frees its audio. Its speak() is settled by whoever released it. */
 	private release(clip: Clip): void {
+		this.clearCut()
 		if (this.clip === clip) this.clip = null
 		clip.loaded.audio.onended = null
 		clip.loaded.audio.onerror = null
@@ -446,5 +603,17 @@ export class ElevenLabsEngine implements TTSEngine {
 			clip.resolve()
 		}
 		this.paused = false
+	}
+}
+
+/** The cuts moved into the recording's own silences; unchanged where the sound cannot be decoded. */
+async function cutsInSilence(audio: ArrayBuffer, cuts: number[]): Promise<number[]> {
+	if (cuts.length === 0 || typeof OfflineAudioContext === 'undefined') return cuts
+	try {
+		// Decoding empties the buffer it is given, so it gets a copy
+		const sound = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(audio.slice(0))
+		return snapToSilence(cuts, sound.getChannelData(0), sound.sampleRate)
+	} catch {
+		return cuts
 	}
 }

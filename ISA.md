@@ -4,10 +4,10 @@ slug: teleprompter-plus
 project: Teleprompter Plus
 effort: E3
 phase: climbing
-progress: 208/216
+progress: 235/245
 mode: algorithm
 started: 2026-10-29
-updated: 2026-11-27
+updated: 2026-12-16
 ---
 
 ## Ideal State
@@ -349,6 +349,24 @@ Source: read-only audit wf_597baeab-04e, vault `03-resources/documentation/2026-
 - [x] ISC-234 (PRIV-02): when data.json exists but cannot be read as JSON, loading copies it to `data.json.corrupt-<time>` before anything is saved and shows a Notice naming that copy; if the copy fails, the plugin saves nothing in that session. Falsifier: a corrupt data.json is overwritten with defaults and no copy exists. Evidence 2026-12-13: src/settings-recovery.ts `preserveUnreadableSettings`, called in `loadSettings` before validation; `saveBlocked` guard in `saveSettings`; src/settings-recovery.test.ts 8/8 with a fake adapter. Not proven live with a real corrupt file.
 - [x] ISC-235 (PRIV-03): `validateSettings` replaces a `toolbarLayout` without three string arrays (`primary`, `secondary`, `hidden`) with the default, and a failing settings migration falls back to defaults with a Notice instead of stopping the plugin from loading. Falsifier: importing `{toolbarLayout:{}}` then loading settings throws. Evidence 2026-12-13: `validToolbarLayout` and `validSettingsUI` in `validateSettings`, `migrateToolbarControls` inside try/catch; src/settings-recovery.test.ts. `bun scripts/verify.ts` passed all six gates (deps, freshness, check, test, lint, build) after the five fixes.
 
+### Practice and Flow voice modes (Américo, 2026-12-16: "amazing , yes follow the plan … please make sure we can do that with SD key , mcp etc")
+
+Reference he approved: the 42 s Practice sample and the plan, vault `01-projects/obsidian-teleprompter-plus/2026-12-16-09-20-plan-practice-and-flow-voice.md`. ERR-20261216-142107-d8c2.
+
+- [x] ISC-236 (2026-12-16: tests; live, off after every run): the reading style has three values, off, practice and flow. Off is the default and an unknown saved value falls back to it. On off, the engine gets the same calls in the same order as 0.12.20: one request per sentence, no passage, the same line gaps.
+- [x] ISC-237 (2026-12-16: tests; live, 4.49 s of silence after a 2.84 s sentence): in practice, each sentence is followed by silence before the next one starts, sized to the spoken length times a setting (1 to 3, default 1.3) plus 0.8 s. The sentence stays current through the silence, so Repeat says it again and Next moves one. Works with every engine.
+- [x] ISC-238 (2026-12-16: tests; live, Play skipped the silence): Play during the practice silence starts the next sentence at once; Pause, Stop and a switch to another style end the silence.
+- [x] ISC-239 (2026-12-16: tests; live on v4, only [warm] and [curious] were sent): a stage cue reaches the voice only when every word in it is a delivery word (the built-in English, Portuguese and French list, plus the reader's own words) and the voice in use is ElevenLabs v4. `[STAR: Situation]`, `[Trend]`, `[insight]` and `[pause]` never do, and no other model or engine is sent any cue.
+- [x] ISC-240 (2026-12-16: tests; live, nine sentences in three recordings): in practice and flow with ElevenLabs, sentences are grouped into passages that end at a section, at a `[pause]` or at 600 characters, and each passage is one request. Flow plays it through without stopping the clip between sentences; practice stops the same clip in the silence after each sentence.
+- [x] ISC-241 (2026-12-16: live, every cut is inside a silence measured with ffmpeg at -38 dB on Multilingual v2 and v4, so the highlight moves between sentences and never during a wrong word; in a long pause it can lead the next word by up to 0.8 s): the sentence shown as current is the one being spoken, within 0.4 s, for a whole script read in flow.
+- [x] ISC-248 (2026-12-16: tests; live, seven sentences: six lit alone, one running over two bullets, and the table introduction lit its block): while reading aloud, with any voice, the sentence being spoken is highlighted and brought to the eyeline, not its whole paragraph or bullet. Where the spoken words are not on the page (a table's introduction) the block is highlighted as before.
+- [x] ISC-242 (2026-12-16: tests; live, Practice to Flow sent nothing): switching between practice and flow on a passage already recorded sends no new request, in the same session or after a reload.
+- [x] ISC-243 (2026-12-16: tests): Pause, Next, Previous, Repeat, Loop, speed and the section stop work inside a passage; a passage whose timing does not match its text is read sentence by sentence instead of failing.
+- [x] ISC-244 (2026-12-16: tests; live, the Style row and the "Your turn" badge viewed in captures): the style is chosen in the read-aloud panel, in Settings and by command (cycle, off, practice, flow), is saved, and is shared with the floating window. The badge says "Preparing voice" while a passage is fetched and "Your turn" during the practice silence.
+- [x] ISC-245 (2026-12-16: tests): the WebSocket takes `read-aloud-style-off`, `read-aloud-style-practice`, `read-aloud-style-flow` and `cycle-read-aloud-style`, and its state carries `readAloudStyle`, `readAloudState` and `readAloudPhase`.
+- [x] ISC-246 (2026-12-16: tp-cli 0dfb3b2, 7 tests; live, every style and read start confirmed by the prompter's state, tp_voice called over MCP): `tp voice [off|practice|flow|next]` and `tp read [start|stop|toggle]` set and report them, confirmed by the prompter's state, and the MCP tools `tp_voice` and `tp_read` call them.
+- [x] ISC-247 (2026-12-16: lifeos-keys ISC-54; three runs of the press command moved the style and the face followed; owed: a press by hand): a Stream Deck key shows Off, Practice or Flow, follows a change made anywhere, and a press moves to the next style.
+
 ## Anti-criteria
 
 - ANTI-1: a floating window that cannot be unlocked: no path may start locked or leave the window click-through after `exit()`.
@@ -599,6 +617,19 @@ Source: read-only audit wf_597baeab-04e, vault `03-resources/documentation/2026-
 | ISC-233 | bun-test | fontFamily is a font list only and set as one CSS property | 0 fail | bun test src/protocol-link.test.ts -t fontFamily |
 | ISC-234 | bun-test | an unreadable data.json is copied before any save; failed copy blocks saving | 0 fail | bun test src/settings-recovery.test.ts |
 | ISC-235 | bun-test | broken toolbarLayout or settingsUI falls back; migration cannot stop the load | 0 fail | bun test src/settings-recovery.test.ts -t "nested settings" |
+| ISC-236 | bun-test | default off, bad value falls back; off sends one speak per sentence with no passage | 0 fail | bun test src/tts/reading-style.test.ts -t ISC-236 |
+| ISC-237 | bun-test | practice waits spoken length x factor + 0.8 s, index held through the wait | 0 fail | bun test src/tts/reading-style.test.ts -t ISC-237 |
+| ISC-238 | bun-test | play skips the wait; pause, stop and a style change end it | 0 fail | bun test src/tts/reading-style.test.ts -t ISC-238 |
+| ISC-239 | bun-test | only whole-list delivery cues pass, only on v4 | 0 fail | bun test src/parser/delivery-cues.test.ts |
+| ISC-240 | bun-test | passage breaks, one request, no pause between sentences in flow, pause in practice | 0 fail | bun test src/tts/passages.test.ts |
+| ISC-241 | manual | live script in flow: sentence starts against a transcript with word times | every start within 0.4 s | live run on the Mac, evidence in the criterion |
+| ISC-248 | bun-test | sentence found in its block across bold, cues, repeats and lines; block kept when not found | 0 fail | bun test src/tts/sentence-place.test.ts |
+| ISC-242 | bun-test | second style reuses the recording, from memory and from the store | 0 fail | bun test src/tts/passages.test.ts -t ISC-242 |
+| ISC-243 | bun-test | transport inside a passage; mismatch falls back to sentences | 0 fail | bun test src/tts/passages.test.ts -t ISC-243 |
+| ISC-244 | bun-test | panel, settings, commands, saved, shared, badge words | 0 fail | bun test src/tts/reading-style-wiring.test.ts |
+| ISC-245 | bun-test | commands registered and documented, state fields sent | 0 fail | bun test src/tts/reading-style-wiring.test.ts scripts/gen-ws-docs.test.ts |
+| ISC-246 | bash | tp voice and the MCP tools against the live prompter | ok:true and the state matches | cd ~/Projects/tp-cli && bun test && tp voice |
+| ISC-247 | manual | the key on the deck shows the style and a press changes it | face follows, style changes | live run, evidence in the criterion |
 | ANTI-1 | bun-test | exit leaves the window clickable | pass | bun test src/floating/floating-window.test.ts -t "click-through" |
 | ANTI-2 | bash | no hidden-from-share promise | exit 1 | rg -q -i "hidden from screen" README.md |
 
@@ -666,6 +697,10 @@ Lane: Opus · build
 Criteria: ISC-220, ISC-221, ISC-222, ISC-223, ISC-224
 Lane: inline (one small Bun CLI over the existing WebSocket); builds after Stage plan phase 1, sharing its CLI conventions
 
+### F16: Practice and Flow voice modes
+Criteria: ISC-236, ISC-237, ISC-238, ISC-239, ISC-240, ISC-241, ISC-242, ISC-243, ISC-244, ISC-245, ISC-246, ISC-247, ISC-248
+Lane: inline
+
 ## Fog
 
 - A Pandoc line block (`| Name` lines in a cover letter) still shows its pipes on screen, seen 2026-11-05. Speech is clean. Not fixed: not asked.
@@ -673,6 +708,8 @@ Lane: inline (one small Bun CLI over the existing WebSocket); builds after Stage
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-16 09:50: ISC-248 added, ISC-236 to ISC-248 ticked. Prompted by: ERR-20261216-142107-d8c2, and Américo mid-build: "can t+ right a small block? word? phrase? sentese?" then "sentence-level highlighting suggestion sonds good for me boy". Cause: the highlight marked the element a sentence came from. Decision: match sentence to page on letters and digits, keep the place as a letter count so voice tracking's rewrapping cannot break it, and paint it with the browser's highlight registry, which changes nothing on the page. Word highlighting left out: only ElevenLabs gives word times. Two faults found by the live runs. (1) v4 reports a sentence's end up to half a second late, so a cut made from reported times let the next word start before the practice silence; cuts now move to the middle of the nearest silence in the decoded sound (snapToSilence), reported times only when there is none. (2) The read-aloud badge sat behind the docked toolbar since a0e8fb3, unseen; it is now in the reading area, as the voice badge already was (class search: the badge was the last overlay placed against the window rather than the reading area).
+- 2026-12-16 09:30: ISC-236 to ISC-247 and F16 added. Prompted by: ERR-20261216-142107-d8c2, Américo, "amazing , yes follow the plan and at the end tell me where I should turn on or of this feature, please make sure we can do that with SD key , mcp etc, make sense?" Cause: self-contained feature, no defect (`no class`). Decision: one recording per passage serves both styles, through ElevenLabs' with-timestamps endpoint; the service still speaks one sentence at a time and the engine keeps the clip running between sentences of a passage, so every transport control keeps its one code path. Outside facts proven against the real service on 2026-12-16: the alignment returns the exact text sent on v4, v4 Turbo, Multilingual v2, Flash v2.5 and Turbo v2.5, so Flow needs ElevenLabs but not v4; v4 reads unknown brackets aloud ("Situation", "Trend"), hence the fixed word list; a sentence's reported start can run 0.3 s after its sound, so cuts are made from the end of the sentence before. Not released: publishing 0.13.0 needs his word.
 - 2026-12-13 21:25: ISC-231 to ISC-235 added and ticked for 0.12.20. Asked: Américo, "yes fix the top five as 0.12.20 and push", after the read-only audit wf_597baeab-04e (vault `03-resources/documentation/2026-12-13-21-20-audit-teleprompter-plus.md`, 28/28 confirmed, no high). Cause: SEC-01 (the SURF-13 fix the doc already described was never applied), PRIV-01 (the link handler was never treated as an outside surface), SEC-02 (string-built style attribute), PRIV-02 (loadData hides a parse error and the remote-key save overwrote data.json), PRIV-03 (nested shapes never validated). Decided: per-connection Origin rule; exact or unique-basename note match and a confirmation before link play (also makes `play` with `countdown` actually play); font list validator plus `style:font-family`; back up an unreadable data.json before any save, block saves if the copy fails; validate toolbarLayout and settingsUI and guard the migration. Kept for later: the other 23 audit findings (SecretStorage, export excerpts, CI receipt gate, doc refresh). `bun scripts/verify.ts` passed all six gates; commit 436a760, review/0.12.20 pushed for the directory preview scan.
 - 2026-12-06: Americo approved making T+ agent-ready ("yes plan accordingly and document that"). T+ already exposes its WebSocket commands on :8765, an `obsidian://teleprompter-plus` handler and its Obsidian commands; what is missing is one CLI with JSON output, a session log and a thin MCP (F15). The CLI is a separate repo so the public plugin and its directory scan are untouched. Plan note: vault `01-projects/obsidian-teleprompter-plus/2026-12-06-01-20-plan-tp-cli-agent-ready.md`. Pairs with the LifeOS Stage plan (`01-projects/stage/2026-12-06-00-55-plan-modernize-lifeos-stage.md`).
 
@@ -730,6 +767,8 @@ Lane: inline (one small Bun CLI over the existing WebSocket); builds after Stage
 - 2026-10-29: The native helper ships by hand build (docs/voice-tracking.md §3.2), ad-hoc signed with a cdhash requirement: a rebuild is a new TCC client and re-prompts (inferred). Acceptance includes the rebuild and expects the prompts.
 
 ## Status
+
+acceptance: pass 2026-12-16 (F16) ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/practice-your-turn.png ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/sentence-highlight.png ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/flow.png ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/style-buttons.png. Américo heard Practice in his own vault: "ohhh I see good pratice I like it".
 
 acceptance: pass 2026-10-30 (all four runtime checks; mic-blocked Notice + Retry seen on the Vosk path, /tmp/clipboard_image_1793396070.png, /tmp/clipboard_image_1793395959.png; Américo: "It work now". Apple-path denial could not be forced on this Mac, see Decisions) — earlier notes: — Américo at the Mac, rebuilt helper (Oct 30 build) + new main.js: granted start → "Listening…" and tracking followed his reading to the end of the GeoSentinel 2-min script ("the track is almost perfect now"); ~3 min silence held position and kept listening (screenshots /tmp/clipboard_image_1793394059.png, /tmp/clipboard_image_1793394287.png). Preset switch mid-read (Voice Pace Presets menu → Rehearsal) kept listening and position ("working great", /tmp/clipboard_image_1793394390.png). Still owed: mic-denied Notice (ISC-17). Deny test 2026-10-30: the Apple helper kept listening with Obsidian's mic switch OFF (it holds its own TCC grant, not listed in Settings; `tccutil reset Microphone com.teleprompterplus.stt` refused, -10814), so a denial could not be forced on the Apple path. With the helper hidden, the plugin fell back to Vosk; with Obsidian's mic OFF, Vosk sat on "Initializing…" with no message (/tmp/clipboard_image_1793394981.png). Cause not yet known (model load vs a getUserMedia that never settles). The Vosk start path has no start timeout: new gap.
 

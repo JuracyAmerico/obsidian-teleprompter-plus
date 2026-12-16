@@ -1,3 +1,5 @@
+import { DEFAULT_PRACTICE_FACTOR, isReadingStyle } from './tts/reading-style'
+import type { ReadingStyle } from './tts/reading-style'
 import { PluginSettingTab, Setting, setIcon, Notice } from 'obsidian'
 import type { App } from 'obsidian'
 import type TeleprompterPlusPlugin from './main'
@@ -210,6 +212,9 @@ export interface TeleprompterSettings {
 	ttsSkipTables: boolean             // Don't read tables aloud
 	ttsReadHeadings: boolean           // Say each section's heading before its text
 	ttsLineGapMs: number               // Silence between lines when reading aloud (ms)
+	ttsReadingStyle: ReadingStyle      // off, practice (silence to repeat each sentence) or flow (whole passages)
+	ttsPracticeFactor: number          // Practice: silence after a sentence, as a multiple of its spoken length
+	ttsDeliveryWords: string           // Extra cue words ElevenLabs v4 may perform, beyond the built-in list
 	ttsPythonPath: string              // Python path for Kokoro engine
 	// ElevenLabs cloud TTS (bring-your-own-key — paid, sends script text to ElevenLabs)
 	elevenLabsApiKey: string           // User's own ElevenLabs API key
@@ -404,6 +409,9 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
 	ttsSkipTables: true,
 	ttsReadHeadings: true,
 	ttsLineGapMs: 400,
+	ttsReadingStyle: 'off' as const,
+	ttsPracticeFactor: DEFAULT_PRACTICE_FACTOR,
+	ttsDeliveryWords: '',
 	ttsPythonPath: 'python3',
 	// ElevenLabs cloud TTS defaults (empty key = engine unavailable, never auto-selected)
 	elevenLabsApiKey: '',
@@ -2009,6 +2017,39 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 				]
 			},
 			{
+				id: 'tts-style',
+				name: 'Reading style',
+				icon: 'repeat',
+				hasToggle: false,
+				settings: [
+					{
+						name: 'Style',
+						desc: 'Practice works with every engine. Flow needs ElevenLabs; with another engine it reads like Off. Also in the read-aloud panel: right-click the speaker button.',
+						type: 'dropdown',
+						options: [
+							{ value: 'off', label: 'Off: one sentence after another' },
+							{ value: 'practice', label: 'Practice: silence after each sentence, to say it back' },
+							{ value: 'flow', label: 'Flow: whole passages in one performance' },
+						],
+						value: this.plugin.settings.ttsReadingStyle,
+						onChange: (value) => {
+							if (isReadingStyle(value)) this.plugin.setReadingStyle(value)
+						}
+					},
+					{
+						name: 'Practice time',
+						desc: 'How long you get to repeat a sentence: this many times as long as the voice took, plus a moment to start. Play moves on sooner.',
+						type: 'slider',
+						min: 1, max: 3, step: 0.1,
+						value: this.plugin.settings.ttsPracticeFactor,
+						onChange: (value) => {
+							this.plugin.settings.ttsPracticeFactor = value as number
+							void this.plugin.saveSettings()
+						}
+					}
+				]
+			},
+			{
 				id: 'tts-elevenlabs',
 				name: 'ElevenLabs (cloud, paid)',
 				icon: 'cloud',
@@ -2026,12 +2067,14 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Model',
-						desc: 'Flash = fastest/cheapest, Turbo = low latency, Multilingual = best quality',
+						desc: 'v4 is the most expressive and performs delivery cues such as [warm]. Flash and Turbo cost half as much.',
 						type: 'dropdown',
 						options: [
 							{ value: 'eleven_flash_v2_5', label: 'Flash v2.5 (fastest ~75ms)' },
 							{ value: 'eleven_turbo_v2_5', label: 'Turbo v2.5 (low latency)' },
-							{ value: 'eleven_multilingual_v2', label: 'Multilingual v2 (best quality)' },
+							{ value: 'eleven_multilingual_v2', label: 'Multilingual v2 (steady, 29 languages)' },
+							{ value: 'eleven_v4', label: 'v4 (most expressive)' },
+							{ value: 'eleven_v4_turbo', label: 'v4 Turbo (expressive, half the cost)' },
 						],
 						value: this.plugin.settings.elevenLabsModelId,
 						onChange: (value) => {
@@ -2068,6 +2111,16 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 						value: this.plugin.settings.elevenLabsSimilarity,
 						onChange: (value) => {
 							this.plugin.settings.elevenLabsSimilarity = value as number
+							void this.plugin.saveSettings()
+						}
+					},
+					{
+						name: 'Delivery words',
+						desc: 'v4 performs a cue such as [warm] or [thoughtful] when it knows the word; every other cue stays silent. Add your own words here, separated by commas.',
+						type: 'text',
+						value: this.plugin.settings.ttsDeliveryWords,
+						onChange: (value) => {
+							this.plugin.settings.ttsDeliveryWords = value as string
 							void this.plugin.saveSettings()
 						}
 					},

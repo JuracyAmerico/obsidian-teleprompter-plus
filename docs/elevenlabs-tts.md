@@ -60,7 +60,27 @@ After setting the key, **reload Obsidian** (Cmd/Ctrl+R) so the engine rebuilds w
 |-------|------|
 | `eleven_flash_v2_5` | Fastest (~75 ms), cheapest — great default for a teleprompter |
 | `eleven_turbo_v2_5` | Low latency, higher quality than Flash |
-| `eleven_multilingual_v2` | Best quality, non-English support |
+| `eleven_multilingual_v2` | Steady, 29 languages |
+| `eleven_v4` | Most expressive; performs delivery cues such as `[warm]` |
+| `eleven_v4_turbo` | Expressive, faster, half the cost of v4 |
+
+## Reading style: Off, Practice, Flow
+
+Right-click the speaker button, or Settings → Text-to-speech → **Reading style**.
+
+- **Off** reads one sentence after another.
+- **Practice** leaves silence after each sentence so you can say it back. Press Play to move on sooner.
+- **Flow** records whole passages at once, so the tone carries from sentence to sentence.
+
+A passage ends at a heading, at a `[pause]`, or at about 600 characters. Practice and Flow share one
+recording, kept on your device, so switching between them sends nothing. The first wait is longer than
+for a single sentence: the badge says "Preparing voice", and the next passage is fetched while you listen.
+
+## Delivery cues (v4 only)
+
+`[warm]`, `[thoughtful, unhurried]`, `[sorrindo]`: v4 performs them. The plugin sends a cue only when
+every word in it is a known delivery word, because v4 reads the others out loud. Add your own under
+**Delivery words**. Other models never receive a cue.
 
 ## Voice ID
 

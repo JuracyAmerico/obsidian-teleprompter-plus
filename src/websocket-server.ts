@@ -236,6 +236,11 @@ export interface TeleprompterState {
 	sessionState?: 'idle' | 'running' | 'paused' | 'finished'
 	/** The take that just ended (a section or the whole script against its target); null once reading moves on. */
 	lastTake?: TakeCard | null
+	/** Read-aloud: off (sentence by sentence), practice (with time to repeat) or flow (whole passages). */
+	readAloudStyle?: 'off' | 'practice' | 'flow'
+	readAloudState?: 'idle' | 'loading' | 'playing' | 'paused'
+	/** While playing: the voice speaks, is being prepared, or waits for the reader; null otherwise. */
+	readAloudPhase?: 'speaking' | 'preparing' | 'your-turn' | null
 	/** Effective reading speed in words per minute at the current speed; null until the script is measured. */
 	wordsPerMinute?: number | null
 	timestamp: number // When this state was captured

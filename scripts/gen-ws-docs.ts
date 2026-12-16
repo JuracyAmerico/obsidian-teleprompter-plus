@@ -127,6 +127,10 @@ const DESCRIPTIONS: Record<string, string> = {
 	toggleTTS: 'Starts or stops reading aloud',
 	startTTS: 'Starts reading aloud',
 	stopTTS: 'Stops reading aloud',
+	'read-aloud-style-off': 'Reads aloud one sentence after another',
+	'read-aloud-style-practice': 'Leaves silence after each sentence, to say it back',
+	'read-aloud-style-flow': 'Reads whole passages in one performance (ElevenLabs)',
+	'cycle-read-aloud-style': 'Moves to the next read-aloud style: off, practice, flow',
 }
 
 function words(slug: string): string {

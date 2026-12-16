@@ -124,6 +124,8 @@ describe('speech audio store (IndexedDB)', () => {
 
 class FakeAudio implements PlayableAudio {
 	playbackRate = 1
+	currentTime = 0
+	readonly duration = Number.NaN
 	onended: ((event: Event) => unknown) | null = null
 	onerror: ((event: Event | string) => unknown) | null = null
 	constructor(readonly text: string) {}

@@ -118,7 +118,7 @@ The server does not check that a parameter is present; what a handler does witho
 
 <!-- BEGIN GENERATED: commands (bun scripts/gen-ws-docs.ts) -->
 
-111 commands, in the order `src/main.ts` registers them.
+115 commands, in the order `src/main.ts` registers them.
 
 | Command | Parameters | What it does |
 |---|---|---|
@@ -233,6 +233,10 @@ The server does not check that a parameter is present; what a handler does witho
 | `toggleTTS` | none | Starts or stops reading aloud |
 | `startTTS` | none | Starts reading aloud |
 | `stopTTS` | none | Stops reading aloud |
+| `read-aloud-style-off` | none | Reads aloud one sentence after another |
+| `read-aloud-style-practice` | none | Leaves silence after each sentence, to say it back |
+| `read-aloud-style-flow` | none | Reads whole passages in one performance (ElevenLabs) |
+| `cycle-read-aloud-style` | none | Moves to the next read-aloud style: off, practice, flow |
 
 <!-- END GENERATED: commands -->
 

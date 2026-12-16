@@ -16,6 +16,8 @@ import { preserveUnreadableSettings, validSettingsUI, validToolbarLayout, type S
 import { describeRemoteServerStartFailure } from './remote-server-errors'
 import { canRunDesktopMachinery, showsMobileInterface } from './platform/device'
 import { installPhoneLog } from './platform/phone-log'
+import { READING_STYLE_LABELS, isReadingStyle, nextReadingStyle } from './tts/reading-style'
+import type { ReadingStyle } from './tts/reading-style'
 import { megabytesToBytes, sharedSpeechAudioStore } from './tts/speech-audio-store'
 import { TakeStore } from './take-store'
 import { TAKE_LOG_FILE, type TakeLogEntry } from './take-log'
@@ -576,6 +578,38 @@ export default class TeleprompterPlusPlugin extends Plugin {
 		})
 
 		this.addCommand({
+			id: 'read-aloud-style-cycle',
+			name: 'Switch read-aloud style: off, practice, flow',
+			callback: () => {
+				this.setReadingStyle(nextReadingStyle(this.settings.ttsReadingStyle), true)
+			},
+		})
+
+		this.addCommand({
+			id: 'read-aloud-style-off',
+			name: 'Read-aloud style: off',
+			callback: () => {
+				this.setReadingStyle('off', true)
+			},
+		})
+
+		this.addCommand({
+			id: 'read-aloud-style-practice',
+			name: 'Read-aloud style: practice',
+			callback: () => {
+				this.setReadingStyle('practice', true)
+			},
+		})
+
+		this.addCommand({
+			id: 'read-aloud-style-flow',
+			name: 'Read-aloud style: flow',
+			callback: () => {
+				this.setReadingStyle('flow', true)
+			},
+		})
+
+		this.addCommand({
 			id: 'tts-speed-up',
 			name: 'Increase speech speed',
 			callback: () => {
@@ -685,6 +719,8 @@ export default class TeleprompterPlusPlugin extends Plugin {
 				remoteKey: this.settings.remoteKey,
 			})
 
+			// Remotes know the style before a prompter is open
+			this.wsServer.updateState({ readAloudStyle: this.settings.ttsReadingStyle })
 			await this.wsServer.start()
 
 			if (this.settings.showConnectionNotifications) {
@@ -1280,6 +1316,18 @@ export default class TeleprompterPlusPlugin extends Plugin {
 		this.wsServer.registerCommand('stopTTS', () => {
 			window.dispatchEvent(new CustomEvent('teleprompter:stopTTS'))
 		})
+		this.wsServer.registerCommand('read-aloud-style-off', () => {
+			this.setReadingStyle('off')
+		})
+		this.wsServer.registerCommand('read-aloud-style-practice', () => {
+			this.setReadingStyle('practice')
+		})
+		this.wsServer.registerCommand('read-aloud-style-flow', () => {
+			this.setReadingStyle('flow')
+		})
+		this.wsServer.registerCommand('cycle-read-aloud-style', () => {
+			this.setReadingStyle(nextReadingStyle(this.settings.ttsReadingStyle))
+		})
 	}
 
 	/**
@@ -1305,6 +1353,18 @@ Use this address to connect from external devices.`
 	/**
 	 * Public method to allow views to broadcast state updates
 	 */
+	/**
+	 * The one way the read-aloud style changes: panel, settings, commands and remotes all call it. It
+	 * is saved and reported here, so it also works with no prompter open; an open one hears the event.
+	 */
+	setReadingStyle(style: ReadingStyle, announce = false): void {
+		this.settings.ttsReadingStyle = style
+		void this.saveSettings()
+		window.dispatchEvent(new CustomEvent('teleprompter:tts-style', { detail: { style } }))
+		this.broadcastState({ readAloudStyle: style })
+		if (announce) new Notice(`Read-aloud style: ${READING_STYLE_LABELS[style]}`, 2000)
+	}
+
 	broadcastState(state: ExtendedBroadcastState): void {
 		if (this.wsServer) {
 			this.wsServer.updateState(state)
@@ -1563,6 +1623,10 @@ Use this address to connect from external devices.`
 		s.toolbarLayout = validToolbarLayout(s.toolbarLayout, d.toolbarLayout)
 		s.settingsUI = validSettingsUI(s.settingsUI, d.settingsUI)
 		if (!['hide', 'dim', 'show'].includes(s.stageCueDisplay)) s.stageCueDisplay = d.stageCueDisplay
+		if (!isReadingStyle(s.ttsReadingStyle)) s.ttsReadingStyle = d.ttsReadingStyle
+		if (!Number.isFinite(s.ttsPracticeFactor)) s.ttsPracticeFactor = d.ttsPracticeFactor
+		s.ttsPracticeFactor = this.clamp(s.ttsPracticeFactor, 1, 3)
+		if (typeof s.ttsDeliveryWords !== 'string') s.ttsDeliveryWords = d.ttsDeliveryWords
 		s.hideCallouts = s.hideCallouts === true
 		s.voiceTrace = s.voiceTrace === true
 

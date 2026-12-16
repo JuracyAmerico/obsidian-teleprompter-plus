@@ -3,6 +3,9 @@
  * Defines engine abstraction, playback state, and audio segment types.
  */
 
+import type { PassagePart } from './passages'
+import type { ReadingPhase, ReadingStyle } from './reading-style'
+
 /** Available TTS engine types */
 export type TTSEngineType = 'mac-say' | 'web-speech' | 'kokoro' | 'elevenlabs' | 'auto'
 
@@ -24,6 +27,8 @@ export interface SpeakOptions {
 	language?: string
 	previousText?: string  // The sentences around this one, for engines that shape speech with them
 	nextText?: string
+	/** Practice and Flow: the recording this sentence is part of, for engines that speak passages */
+	passage?: PassagePart
 }
 
 /** Represents a prepared audio segment (for Kokoro cache) */
@@ -45,6 +50,8 @@ export interface TTSState {
 	voiceId: string
 	/** The current sentence is read again and again instead of moving on */
 	loop: boolean
+	style: ReadingStyle
+	phase: ReadingPhase
 }
 
 /** Events emitted by the TTS service */
@@ -70,7 +77,12 @@ export interface TTSEngine {
 	/** For an engine that can change the speed of the sentence already playing */
 	setRate?(rate: number): void
 	getVoices(): Promise<TTSVoice[]>
-	onEnd(callback: () => void): void
+	/** `spokenMs`: how long the voice took, when the engine knows it */
+	onEnd(callback: (spokenMs?: number) => void): void
+	/** For an engine that makes the reader wait: called when a sentence starts to sound */
+	onStart?(callback: () => void): void
+	/** True for an engine that reads options.passage */
+	readonly speaksPassages?: boolean
 	onBoundary?(callback: (charIndex: number) => void): void
 	/** Hint the engine about the next sentence so it can pregenerate audio */
 	hintNext?(text: string, options: SpeakOptions): void

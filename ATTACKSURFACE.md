@@ -68,7 +68,7 @@ vault with `.obsidian` committed) can replace the plugin itself, so `data.json` 
 WebSocket and HTTP on one port (default `127.0.0.1:8765`, `src/settings.ts:270-271`), started with Obsidian unless *Auto-start
 server* is off (`autoStartWebSocket`, `src/main.ts:177`). The `ws` module is bundled (SURF-16).
 
-**What a client can do.** 111 commands are registered (`registerCommand` in `src/main.ts`; the generated table is in
+**What a client can do.** 115 commands are registered (`registerCommand` in `src/main.ts`; the generated table is in
 [docs/websocket-api.md](docs/websocket-api.md)). Among them:
 
 - replace the script on screen with any text (`load-speaker-notes`, `src/main.ts:1259`), rendered through the same sanitizer as a note (SURF-04);

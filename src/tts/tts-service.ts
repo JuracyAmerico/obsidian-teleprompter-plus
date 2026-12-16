@@ -8,6 +8,10 @@ import type {
 	TTSEngineType, TTSDocument, SpeakOptions,
 } from './tts-types'
 import { gapBeforeMs } from './pauses'
+import { passageRanges } from './passages'
+import type { PassagePart } from './passages'
+import { DEFAULT_PRACTICE_FACTOR, practiceWaitMs } from './reading-style'
+import type { ReadingPhase, ReadingStyle } from './reading-style'
 import { createTTSEngine } from './engine-factory'
 import type { TTSEngineConfig } from './engine-factory'
 import { cleanDocument, extractBibPath } from '../parser/text-cleaner'
@@ -31,6 +35,10 @@ export interface TTSServiceConfig {
 	readHeadings?: boolean
 	/** Silence between one line and the next, in ms (0 = none) */
 	lineGapMs?: number
+	/** off (sentence by sentence), practice (with time to repeat) or flow (whole passages) */
+	readingStyle?: ReadingStyle
+	/** Practice: the silence after a sentence, as a multiple of how long it took to say */
+	practiceFactor?: number
 	// Cloud engine (ElevenLabs) — bring-your-own-key, only used when engineType === 'elevenlabs'
 	elevenLabsApiKey: string
 	elevenLabsVoiceId: string
@@ -75,6 +83,9 @@ export class TTSService {
 	private resumeFresh = false
 	/** The silence between two sentences (line gap or a `[pause]` cue), while it runs. */
 	private gapTimer: ReturnType<typeof setTimeout> | null = null
+	private phase: ReadingPhase = 'speaking'
+	/** The document's passages, worked out once per document. */
+	private passages: { doc: TTSDocument; ranges: Array<[number, number]> } | null = null
 
 	// Event listeners
 	private sentenceStartListeners: TTSListener<{ index: number; text: string }>[] = []
@@ -110,9 +121,12 @@ export class TTSService {
 			await this.engine.initialize()
 
 			// Wire up end callback for sentence sequencing
-			this.engine.onEnd(() => {
+			this.engine.onEnd((spokenMs) => {
 				if (this.isDestroyed) return
-				this.onSentenceEnd()
+				this.onSentenceEnd(spokenMs)
+			})
+			this.engine.onStart?.(() => {
+				if (!this.isDestroyed) this.setPhase('speaking')
 			})
 
 			// Load and emit voices
@@ -212,7 +226,11 @@ export class TTSService {
 
 	/** Toggle play/pause */
 	async togglePlayPause(): Promise<void> {
-		if (this.playbackState === 'playing') {
+		if (this.playbackState === 'playing' && this.phase === 'your-turn') {
+			// Said it already: the next sentence need not wait for the rest of the silence
+			this.clearGap()
+			this.advance(0)
+		} else if (this.playbackState === 'playing') {
 			this.pause()
 		} else {
 			await this.play()
@@ -354,6 +372,18 @@ export class TTSService {
 		return this.loop
 	}
 
+	/** Takes effect at the next sentence; leaving practice during its silence moves on at once. */
+	setReadingStyle(style: ReadingStyle): void {
+		if (this.style === style) return
+		const waiting = this.phase === 'your-turn'
+		this.config.readingStyle = style
+		if (waiting && this.playbackState === 'playing') {
+			this.clearGap()
+			this.advance(0)
+		}
+		this.emitStateChange()
+	}
+
 	/** Update playback rate. Engines that can change a sentence already playing do so at once. */
 	setRate(rate: number): void {
 		this.config.rate = Math.max(0.5, Math.min(2.0, rate))
@@ -395,6 +425,8 @@ export class TTSService {
 			engineName: this.engine?.name || 'none',
 			voiceId: this.config.voice,
 			loop: this.loop,
+			style: this.style,
+			phase: this.phase,
 		}
 	}
 
@@ -475,8 +507,37 @@ export class TTSService {
 		return lang.startsWith('en') ? normalizeForSpeech(words) : words
 	}
 
-	private optionsFor(index: number): SpeakOptions {
+	private get style(): ReadingStyle {
+		return this.config.readingStyle ?? 'off'
+	}
+
+	/** The passage that holds a sentence, or null when this reading goes sentence by sentence. */
+	private passageRange(index: number): [number, number] | null {
+		if (this.style === 'off' || !this.engine?.speaksPassages || !this.document) return null
+		if (this.passages?.doc !== this.document) {
+			this.passages = { doc: this.document, ranges: passageRanges(this.document) }
+		}
+		return this.passages.ranges.find(([first, last]) => index >= first && index <= last) ?? null
+	}
+
+	private passagePart(index: number): PassagePart | undefined {
+		const range = this.passageRange(index)
+		if (!range || !this.document) return undefined
+		const all = this.document.allSentences
+		const [first, last] = range
+		const spokenOf = (sentence: string) => this.spokenForm(sentence)
 		return {
+			sentences: all.slice(first, last + 1).map(spokenOf),
+			position: index - first,
+			previousText: contextAround(all, first, spokenOf).previousText,
+			nextText: contextAround(all, last, spokenOf).nextText,
+		}
+	}
+
+	private optionsFor(index: number): SpeakOptions {
+		const passage = this.passagePart(index)
+		return {
+			...(passage ? { passage } : {}),
 			rate: this.config.rate,
 			voice: this.config.voice || undefined,
 			language: this.config.language,
@@ -505,14 +566,20 @@ export class TTSService {
 
 		// Hint the engine about the next sentence for pregeneration. A loop reads this one again, and a
 		// pregenerated next sentence would be a paid request for nothing.
-		const nextIndex = this.currentIndex + 1
+		// Inside a passage the next sentence is already in the recording: the hint is the next passage.
+		const nextIndex = (this.passageRange(this.currentIndex)?.[1] ?? this.currentIndex) + 1
 		if (!this.loop && nextIndex < this.document.allSentences.length && this.engine.hintNext) {
 			// Same spoken form as speak(), or the engine's pregenerated cache key never hits.
 			this.engine.hintNext(this.spokenForm(this.document.allSentences[nextIndex]), this.optionsFor(nextIndex))
 		}
 
+		// onStart may come while speak() is being called (a recording already playing on), or much later
+		this.phase = 'preparing'
 		try {
-			await this.engine.speak(text, options)
+			const spoken = this.engine.speak(text, options)
+			if (this.style === 'off' || !this.engine.onStart) this.phase = 'speaking'
+			else if (this.phase === 'preparing') this.emitStateChange()
+			await spoken
 		} catch (err) {
 			// A sentence that was stopped or skipped may fail on its way out; that is not the reader's problem.
 			if (this.isDestroyed || turn !== this.speechTurn) return
@@ -534,6 +601,7 @@ export class TTSService {
 	private clearGap(): void {
 		if (this.gapTimer) clearTimeout(this.gapTimer)
 		this.gapTimer = null
+		if (this.phase === 'your-turn') this.phase = 'speaking'
 	}
 
 	/** Abandons the sentence in the engine. Whatever it was doing, play must speak afresh. */
@@ -544,13 +612,37 @@ export class TTSService {
 		this.engine?.stop()
 	}
 
-	private onSentenceEnd(): void {
+	private onSentenceEnd(spokenMs?: number): void {
 		if (this.isDestroyed || this.playbackState !== 'playing') return
 
 		for (const listener of this.sentenceEndListeners) {
 			listener({ index: this.currentIndex })
 		}
 
+		if (this.style === 'practice') {
+			// The sentence stays current while the reader says it, so Repeat and Next mean what they show
+			this.resumeFresh = true
+			const sentence = this.document?.allSentences[this.currentIndex] ?? ''
+			const wait = practiceWaitMs(sentence, spokenMs, this.config.rate, this.config.practiceFactor ?? DEFAULT_PRACTICE_FACTOR)
+			this.gapTimer = setTimeout(() => {
+				this.clearGap()
+				if (this.isDestroyed || this.playbackState !== 'playing') return
+				this.advance(0)
+			}, wait)
+			this.setPhase('your-turn')
+			return
+		}
+
+		const passage = this.passageRange(this.currentIndex)
+		const goesOn = this.style === 'flow' && passage !== null && this.currentIndex < passage[1]
+		this.advance(goesOn ? 0 : undefined)
+	}
+
+	/**
+	 * On to the next sentence. `gapMs` replaces the line gap: none after a practice silence, and none
+	 * inside a flowing passage, where the voice makes its own pauses.
+	 */
+	private advance(gapMs?: number): void {
 		// Advance to next sentence, or stay on this one while looping
 		if (!this.loop) this.currentIndex++
 
@@ -561,7 +653,7 @@ export class TTSService {
 		}
 
 		// A line gap and any [pause] cue before the next sentence are silence, held here (not by the engine)
-		const wait = this.loop ? 0 : gapBeforeMs(this.document?.pauseBeforeMs, this.currentIndex, this.config.lineGapMs ?? 0)
+		const wait = gapMs !== undefined ? gapMs : this.loop ? 0 : gapBeforeMs(this.document?.pauseBeforeMs, this.currentIndex, this.config.lineGapMs ?? 0)
 		if (wait > 0) {
 			// The engine holds nothing during the silence: a pause in it must speak the sentence afresh
 			this.resumeFresh = true
@@ -575,6 +667,12 @@ export class TTSService {
 
 		// Speak next sentence
 		void this.speakCurrentSentence()
+	}
+
+	private setPhase(phase: ReadingPhase): void {
+		if (this.phase === phase) return
+		this.phase = phase
+		this.emitStateChange()
 	}
 
 	private setPlaybackState(state: TTSPlaybackState): void {

@@ -72,6 +72,10 @@
   import { resolveCitations, loadBibliography } from './parser/citation-resolver'
   import { extractBibPath, extractTargetTime, splitSentences, stripRawLatexCommands, stripFencedDivs, stripBareUrls } from './parser/text-cleaner'
   import { pauseCueMs, endsSentence } from './tts/pauses'
+  import { isDeliveryCue, isOnlyCues, parseDeliveryWords, performsDeliveryCues } from './parser/delivery-cues'
+  import { READING_STYLES, READING_STYLE_LABELS } from './tts/reading-style'
+  import { clearPaint, paintRange, placesIn, rangeOf, type SentencePlace } from './tts/sentence-place'
+  import type { ReadingPhase, ReadingStyle } from './tts/reading-style'
   import { SpeechClock, computePaceState, formatClock, resolveTarget, type ClockSnapshot, type PaceStatus, type TargetSource } from './timing/speech-timer'
   import { removeYAMLFrontmatter, createHeadingLineMapper, type HeadingLineMapper } from './parser/heading-source-map'
   import { assignSectionTargets, parseSectionTargets, stripHeadingTargets } from './parser/section-targets'
@@ -225,6 +229,8 @@
     ttsRate?: number
     ttsVoice?: string
     ttsLoop?: boolean
+    ttsStyle?: ReadingStyle
+    ttsPhase?: ReadingPhase
     // Why read-aloud stopped; '' once it reads again
     ttsError?: string
     // Rehearsal clock: the anchor, not the ticks (see broadcastClockState).
@@ -1009,6 +1015,9 @@
   let ttsTotalSentences = $state(0)
   // Maps each TTS sentence index to the DOM element it came from
   let ttsSentenceElements: HTMLElement[] = []
+  /** Where each sentence sits in its element; null lights up the whole element (ISC-248). */
+  let ttsSentencePlaces: Array<SentencePlace | null> = []
+  let ttsActiveRange: Range | null = null
   let ttsRate = $state(1.0)
   let showTTSControls = $state(false)
   let ttsInitialized = $state(false)
@@ -1016,6 +1025,8 @@
   let ttsVoices = $state<TTSVoice[]>([])
   let ttsCurrentVoice = $state(settings.ttsVoice || '')
   let ttsLoop = $state(false) // Read the current sentence again and again
+  let ttsStyle = $state<ReadingStyle>(settings.ttsReadingStyle ?? 'off')
+  let ttsPhase = $state<ReadingPhase>('speaking') // Speaking, being prepared, or waiting for the reader
   let ttsError = $state('') // Why read-aloud stopped, shown on the badge of every view
   let ttsErrorNotice: Notice | null = null
 
@@ -3291,7 +3302,7 @@
     // Reinitialize if engine setting changed since last init
     const engineChanged = ttsInitialized && ttsInitializedEngine !== engineSignature(settings)
     // What gets read is applied to the running service too, so a changed filter counts from the next start
-    ttsService?.updateConfig({ skipCodeBlocks: settings.ttsSkipCodeBlocks, skipTables: settings.ttsSkipTables, readHeadings: settings.ttsReadHeadings, lineGapMs: settings.ttsLineGapMs })
+    ttsService?.updateConfig({ skipCodeBlocks: settings.ttsSkipCodeBlocks, skipTables: settings.ttsSkipTables, readHeadings: settings.ttsReadHeadings, lineGapMs: settings.ttsLineGapMs, practiceFactor: settings.ttsPracticeFactor })
     if (ttsInitialized && ttsService && !engineChanged) return
 
     // Destroy previous engine if reinitializing
@@ -3311,6 +3322,8 @@
       skipTables: settings.ttsSkipTables,
       readHeadings: settings.ttsReadHeadings,
       lineGapMs: settings.ttsLineGapMs,
+      readingStyle: settings.ttsReadingStyle,
+      practiceFactor: settings.ttsPracticeFactor,
       elevenLabsApiKey: settings.elevenLabsApiKey,
       elevenLabsVoiceId: settings.elevenLabsVoiceId,
       elevenLabsModelId: settings.elevenLabsModelId,
@@ -3352,7 +3365,9 @@
       ttsTotalSentences = state.totalSentences
       ttsRate = state.rate
       ttsLoop = state.loop
-      broadcastState({ ttsPlaybackState, ttsCurrentSentence, ttsTotalSentences, ttsLoop })
+      ttsStyle = state.style
+      ttsPhase = state.phase
+      broadcastState({ ttsPlaybackState, ttsCurrentSentence, ttsTotalSentences, ttsLoop, ttsStyle, ttsPhase })
     })
 
     ttsService.onError(({ message }) => {
@@ -3465,10 +3480,13 @@
     })
   }
 
-  /** A block's words as they should be spoken: stage cues are for the reader's eyes only. */
-  function spokenTextOf(el: HTMLElement): string {
+  /**
+   * A block's words as they should be spoken. Stage cues are for the reader's eyes, except the ones
+   * `performs` says this voice acts on instead of reading out (./parser/delivery-cues).
+   */
+  function spokenTextOf(el: HTMLElement, performs: (cue: string) => boolean = () => false): string {
     const copy = el.cloneNode(true) as HTMLElement
-    copy.querySelectorAll('.tp-stage-cue').forEach(cue => cue.remove())
+    copy.querySelectorAll('.tp-stage-cue').forEach(cue => { if (!performs(cue.textContent || '')) cue.remove() })
     // A line break is a pause; without this the words on either side run together
     copy.querySelectorAll('br').forEach(br => br.replaceWith(', '))
     return copy.textContent?.trim() || ''
@@ -3489,7 +3507,12 @@
     ttsSentenceElements = []
     // A sentence broken over several prompter lines is spoken as one: the unfinished part waits here
     let carry: { text: string; el: HTMLElement } | null = null
+    const deliveryWords = parseDeliveryWords(settings.ttsDeliveryWords)
+    const voicePerforms = performsDeliveryCues(ttsService.getState().engineName, settings.elevenLabsModelId)
+    const performs = (cue: string) => voicePerforms && isDeliveryCue(cue, deliveryWords)
     const pushSentence = (sentence: string, owner: HTMLElement) => {
+      // A cue left with no words after it has nothing to colour
+      if (isOnlyCues(sentence)) return
       pauseBeforeMs[allSentences.length] = pendingPauseMs
       pendingPauseMs = 0
       allSentences.push(sentence)
@@ -3597,11 +3620,12 @@
         }
       }
 
-      const text = spokenTextOf(el)
+      const text = spokenTextOf(el, performs)
       if (!text) { if (pauseAfterBlockMs) flushCarry(); pendingPauseMs += pauseAfterBlockMs; continue }
 
       const held = takeCarry()
-      const owner: HTMLElement = held?.el ?? el
+      // A cue on its own line belongs to the line it colours, so that line is the one highlighted
+      const owner: HTMLElement = held && !isOnlyCues(held.text) ? held.el : el
       const joined = held ? `${held.text} ${text}` : text
       const sentences = splitSentences(joined).filter(x => x.trim())
       sentences.forEach((sentence, i) => {
@@ -3621,6 +3645,7 @@
     }
 
     pendingPauseMs = 0
+    ttsSentencePlaces = placesIn(contentArea, allSentences, ttsSentenceElements)
     const doc: TTSDocument = { sections, allSentences, sectionMap, pauseBeforeMs }
     debugLog('[TTS] Sentences to speak', allSentences)
     ttsService.setDocument(doc)
@@ -3725,6 +3750,13 @@
     broadcastState({ ttsLoop })
   }
 
+  /** The style reached this view (plugin.setReadingStyle saved it): the reading follows at once. */
+  function applyReadingStyle(style: ReadingStyle): void {
+    ttsStyle = style
+    ttsService?.setReadingStyle(style)
+    broadcastState({ ttsStyle })
+  }
+
   // Each change lands in settings at once and on disk once the slider settles (W1 #3).
   const rememberTTSRate = createRateMemory(settings, () => { void plugin?.saveSettings() })
 
@@ -3753,15 +3785,22 @@
     const el = ttsSentenceElements[index]
     if (el) {
       el.classList.add('tp-tts-active-sentence')
+      // Only the sentence is painted when its words are found; the class still marks its block
+      const place = ttsSentencePlaces[index]
+      const range = place ? rangeOf(contentArea, el, place) : null
+      ttsActiveRange = range
+      el.classList.toggle('tp-tts-sentence-painted', range !== null && paintRange(range))
     }
   }
 
   function clearTTSHighlight(): void {
     if (!contentArea) return
+    clearPaint(contentArea)
+    ttsActiveRange = null
     // CSS class only — no DOM mutation, no normalize(), no crash risk
     const highlighted = Array.from(contentArea.querySelectorAll('.tp-tts-active-sentence'))
     for (const el of highlighted) {
-      el.classList.remove('tp-tts-active-sentence')
+      el.classList.remove('tp-tts-active-sentence', 'tp-tts-sentence-painted')
     }
   }
 
@@ -3773,7 +3812,7 @@
 
     // Scroll to place the sentence at the eyeline position
     const containerRect = contentArea.getBoundingClientRect()
-    const elementRect = activeEl.getBoundingClientRect()
+    const elementRect = (ttsActiveRange ?? activeEl).getBoundingClientRect()
     const eyelineOffset = containerRect.height * (eyelinePosition / 100)
     const targetScroll = contentArea.scrollTop + (elementRect.top - containerRect.top) - eyelineOffset
 
@@ -5131,6 +5170,7 @@
     stepTTSSentence: ({ direction }) => { void (direction > 0 ? ttsNextSentence() : ttsPrevSentence()) },
     repeatTTSSentence: () => { void ttsRepeat() },
     toggleTTSLoop: () => ttsToggleLoop(),
+    setReadingStyle: ({ style }) => applyReadingStyle(style),
     stepTTSRate: ({ direction }) => {
       ttsRate = direction > 0 ? Math.min(2.0, ttsRate + 0.25) : Math.max(0.5, ttsRate - 0.25)
       onTTSRateChange()
@@ -5278,6 +5318,9 @@
       currentSpeedPresetIndex: currentPresetIndex,
       // The take that just ended, as the card shows it; null once reading moves on
       lastTake: takeCardShown,
+      readAloudStyle: ttsStyle,
+      readAloudState: ttsPlaybackState,
+      readAloudPhase: ttsPlaybackState === 'playing' ? ttsPhase : null,
       wordsPerMinute: speedWordsPerMinute === null ? null : Math.round(speedWordsPerMinute),
     })
   }
@@ -5312,6 +5355,8 @@
       upsideDown: flipVertical,
       minimap: showMinimap,
       view: viewMode,
+      // The Stream Deck's read-aloud key follows the style and whose turn it is (ISC-247).
+      readAloud: [ttsStyle, ttsPlaybackState, ttsPhase],
     }
 
     // Broadcast after a short debounce
@@ -5587,6 +5632,11 @@
           ttsLoop = data.ttsLoop
           ttsService?.setLoop(data.ttsLoop)
         }
+        if (data.ttsStyle !== undefined) {
+          ttsStyle = data.ttsStyle
+          ttsService?.setReadingStyle(data.ttsStyle)
+        }
+        if (data.ttsPhase !== undefined) ttsPhase = data.ttsPhase
         // The reading view failed (or reads again): its badge shows it, and the main window says it
         if (data.ttsError !== undefined) {
           ttsError = data.ttsError
@@ -6425,27 +6475,6 @@
     </div>
   {/if}
 
-  <!-- TTS status indicator -->
-  {#if ttsPlaybackState !== 'idle' || ttsError}
-    <div class="tts-status-overlay">
-      <div class="tts-status-indicator" class:playing={ttsPlaybackState === 'playing' && !ttsError} class:failed={!!ttsError}>
-        <span class="tts-status-icon" use:lucideIcon={ttsError ? 'alert-triangle' : ttsPlaybackState === 'playing' ? 'volume-2' : 'pause'}></span>
-        <span class="tts-status-text">
-          {ttsError ? 'Read aloud stopped' : ttsPlaybackState === 'playing' ? 'Reading aloud' : 'TTS paused'}
-        </span>
-        {#if ttsPlaybackState !== 'idle'}
-          <span class="tts-sentence-info">{ttsCurrentSentence + 1}/{ttsTotalSentences}</span>
-        {/if}
-        {#if ttsLoop && !ttsError}
-          <span class="tts-status-icon" use:lucideIcon={'repeat-1'} title="Looping this sentence"></span>
-        {/if}
-      </div>
-      {#if ttsError}
-        <div class="tts-status-error">{ttsError}</div>
-      {/if}
-    </div>
-  {/if}
-
   <!--
     ════════════════════════════════════════════════════════════════════════
     READING-VIEW TOOLBAR (redesigned — see docs/toolbar.md)
@@ -6702,6 +6731,24 @@
                   </div>
                   <input type="range" class="tts-speed-slider" bind:value={ttsRate} oninput={onTTSRateChange} min="0.5" max="2.0" step="0.05" />
                 </div>
+              </div>
+
+              <div class="tts-field">
+                <span class="tts-field-label">Style</span>
+                <div class="tts-speed-presets" role="group" aria-label="Read-aloud style">
+                  {#each READING_STYLES as style}
+                    <button
+                      class="tts-speed-btn"
+                      class:active={ttsStyle === style}
+                      aria-pressed={ttsStyle === style}
+                      title={style === 'off' ? 'One sentence after another' : style === 'practice' ? 'Silence after each sentence, to say it back' : 'Whole passages in one performance (ElevenLabs)'}
+                      onclick={() => plugin?.setReadingStyle(style)}
+                    >{READING_STYLE_LABELS[style]}</button>
+                  {/each}
+                </div>
+                {#if ttsStyle === 'flow' && settings.ttsEngine !== 'elevenlabs'}
+                  <p class="tts-field-hint">Flow needs the ElevenLabs engine. This voice reads one sentence after another.</p>
+                {/if}
               </div>
 
               <div class="tts-sentence-nav">
@@ -7386,6 +7433,32 @@
         {/if}
         {#if lastRecognizedText}
           <div class="voice-recognized-text">"{lastRecognizedText}"</div>
+        {/if}
+      </div>
+    {/if}
+
+    <!-- Read-aloud status: in the reading area, bottom centre. At the top it sat behind the toolbar, unseen (ISC-244).
+         Mirrored with the script, because "Your turn" has to be read on the prompter glass. -->
+    {#if ttsPlaybackState !== 'idle' || ttsError}
+      <div
+        class="tts-status-overlay"
+        role="status"
+        style={`transform: translateX(-50%)${flipHorizontal ? ' scaleX(-1)' : ''}${flipVertical ? ' scaleY(-1)' : ''};`}
+      >
+        <div class="tts-status-indicator" class:playing={ttsPlaybackState === 'playing' && !ttsError} class:failed={!!ttsError} class:your-turn={ttsPlaybackState === 'playing' && ttsPhase === 'your-turn' && !ttsError}>
+          <span class="tts-status-icon" use:lucideIcon={ttsError ? 'alert-triangle' : ttsPlaybackState !== 'playing' ? 'pause' : ttsPhase === 'your-turn' ? 'mic' : ttsPhase === 'preparing' ? 'loader' : 'volume-2'}></span>
+          <span class="tts-status-text">
+            {ttsError ? 'Read aloud stopped' : ttsPlaybackState !== 'playing' ? 'TTS paused' : ttsPhase === 'your-turn' ? 'Your turn' : ttsPhase === 'preparing' ? 'Preparing voice' : 'Reading aloud'}
+          </span>
+          {#if ttsPlaybackState !== 'idle'}
+            <span class="tts-sentence-info">{ttsCurrentSentence + 1}/{ttsTotalSentences}</span>
+          {/if}
+          {#if ttsLoop && !ttsError}
+            <span class="tts-status-icon" use:lucideIcon={'repeat-1'} title="Looping this sentence"></span>
+          {/if}
+        </div>
+        {#if ttsError}
+          <div class="tts-status-error">{ttsError}</div>
         {/if}
       </div>
     {/if}
@@ -9362,13 +9435,22 @@
   /* TTS Status Overlay */
   .tts-status-overlay {
     position: absolute;
-    top: 12px;
-    left: 12px;
+    bottom: 1rem;
+    left: 50%;
     z-index: 50;
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 4px;
+    max-width: calc(100% - 32px);
     pointer-events: none;
+  }
+
+  .tts-status-overlay .tts-status-indicator.your-turn {
+    background: var(--interactive-accent);
+    color: var(--text-on-accent);
+    font-size: 1.1rem;
+    font-weight: 600;
   }
 
   .tts-status-indicator {
@@ -9418,7 +9500,12 @@
     color: rgba(255, 255, 255, 0.6);
   }
 
-  /* TTS Active Sentence Highlight — inline span wrapping just the spoken sentence */
+  /* The sentence being read (ISC-248). Painted by the browser over the text, so the page is not changed. */
+  :global(::highlight(tp-read-aloud)) {
+    background-color: rgba(33, 150, 243, 0.42);
+  }
+
+  /* Its block: lit whole only when the sentence could not be found in it */
   :global(.tp-tts-active-sentence) {
     background: linear-gradient(135deg, rgba(33, 150, 243, 0.3), rgba(30, 136, 229, 0.18));
     border-radius: 4px;
@@ -9432,6 +9519,12 @@
   :global(.theme-light .tp-tts-active-sentence) {
     background: linear-gradient(135deg, rgba(33, 150, 243, 0.2), rgba(30, 136, 229, 0.1));
     box-shadow: 0 2px 8px rgba(33, 150, 243, 0.15);
+  }
+
+  :global(.tp-tts-active-sentence.tp-tts-sentence-painted),
+  :global(.theme-light .tp-tts-active-sentence.tp-tts-sentence-painted) {
+    background: none;
+    box-shadow: none;
   }
 
   /* TTS Toolbar Controls */
@@ -9513,6 +9606,12 @@
     color: var(--text-muted);
     display: block;
     margin-bottom: 6px;
+  }
+
+  .tts-field-hint {
+    margin: 6px 0 0;
+    font-size: 0.75rem;
+    color: var(--text-muted);
   }
 
   .tts-voice-dropdown {

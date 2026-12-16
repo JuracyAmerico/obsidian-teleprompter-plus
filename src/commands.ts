@@ -6,6 +6,8 @@
  * means and where it runs is decided here, where bun can test it.
  */
 
+import { isReadingStyle } from './tts/reading-style'
+import type { ReadingStyle } from './tts/reading-style'
 import type { SectionRef } from './sections'
 import type { VoiceTrackingPacePreset } from './settings'
 
@@ -120,6 +122,7 @@ export type Intent =
 	| { kind: 'stepTTSSentence'; direction: Direction }
 	| { kind: 'repeatTTSSentence' }
 	| { kind: 'toggleTTSLoop' }
+	| { kind: 'setReadingStyle'; style: ReadingStyle }
 	| { kind: 'stepTTSRate'; direction: Direction }
 	| { kind: 'loadSpeakerNotes'; content: string; title: string }
 
@@ -436,6 +439,10 @@ const COMMAND_TABLE = {
 	'teleprompter:tts-prev-sentence': fixed({ kind: 'stepTTSSentence', direction: -1 }),
 	'teleprompter:tts-repeat': fixed({ kind: 'repeatTTSSentence' }),
 	'teleprompter:tts-loop-toggle': fixed({ kind: 'toggleTTSLoop' }),
+	'teleprompter:tts-style': script(detail => {
+		const style = record(detail)?.style
+		return isReadingStyle(style) ? { kind: 'setReadingStyle', style } : null
+	}),
 	'teleprompter:tts-speed-up': fixed({ kind: 'stepTTSRate', direction: 1 }),
 	'teleprompter:tts-speed-down': fixed({ kind: 'stepTTSRate', direction: -1 }),
 	// LifeOS Stage: a slide app sends the current slide's speaker notes as the script.

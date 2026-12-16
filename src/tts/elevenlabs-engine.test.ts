@@ -11,6 +11,8 @@ const { TTSService } = await import('./tts-service')
 /** Stands in for an HTMLAudioElement: records play/pause, plays nothing. */
 class FakeAudio implements PlayableAudio {
 	playbackRate = 1
+	currentTime = 0
+	readonly duration = Number.NaN
 	onended: ((event: Event) => unknown) | null = null
 	onerror: ((event: Event | string) => unknown) | null = null
 	plays = 0

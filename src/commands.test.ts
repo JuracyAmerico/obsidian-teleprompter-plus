@@ -175,6 +175,7 @@ const EXPECTED: Record<CommandEvent, { detail?: unknown; intent: Intent }> = {
 	'teleprompter:tts-prev-sentence': { intent: { kind: 'stepTTSSentence', direction: -1 } },
 	'teleprompter:tts-repeat': { intent: { kind: 'repeatTTSSentence' } },
 	'teleprompter:tts-loop-toggle': { intent: { kind: 'toggleTTSLoop' } },
+	'teleprompter:tts-style': { detail: { style: 'practice' }, intent: { kind: 'setReadingStyle', style: 'practice' } },
 	'teleprompter:tts-speed-up': { intent: { kind: 'stepTTSRate', direction: 1 } },
 	'teleprompter:tts-speed-down': { intent: { kind: 'stepTTSRate', direction: -1 } },
 	'teleprompter:load-speaker-notes': {
@@ -207,6 +208,7 @@ const MALFORMED: Partial<Record<CommandEvent, unknown[]>> = {
 	'teleprompter:set-font-family': [undefined, {}, { family: null }],
 	'teleprompter:open-file': [undefined, {}, { path: '' }, { path: 'data.json' }, { path: 'plugins/teleprompter-plus/data.json' }, { path: 'photo.png' }],
 	'teleprompter:tts-from-section': [undefined, {}, { headerId: '' }],
+	'teleprompter:tts-style': [undefined, {}, { style: 'fast' }],
 	'teleprompter:load-speaker-notes': [undefined, {}, { content: '' }, { content: 42 }],
 }
 
@@ -241,7 +243,7 @@ const LISTENED_BEFORE = [
 	'enable-auto-pause', 'disable-auto-pause', 'toggle-double-click-edit', 'enable-double-click-edit',
 	'disable-double-click-edit', 'cycle-alignment', 'voice-start', 'voice-stop', 'voice-toggle', 'get-voice-status',
 	'tts-toggle', 'tts-stop', 'tts-from-section', 'tts-next-sentence', 'tts-prev-sentence', 'tts-repeat',
-	'tts-loop-toggle', 'tts-speed-up', 'tts-speed-down', 'countdown-increase', 'countdown-decrease', 'set-countdown',
+	'tts-loop-toggle', 'tts-style', 'tts-speed-up', 'tts-speed-down', 'countdown-increase', 'countdown-decrease', 'set-countdown',
 	'start-countdown', 'load-speaker-notes', 'toggleTTS', 'startTTS', 'stopTTS',
 ].map(name => `teleprompter:${name}`)
 

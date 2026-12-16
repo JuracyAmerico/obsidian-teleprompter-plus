@@ -168,6 +168,8 @@ All TTS settings are under **Settings > Text-to-Speech**:
 | Engine | Auto-detect | TTS engine: Auto-detect, Kokoro, macOS Say, or Web Speech |
 | Voice | Default | Voice preset (22 options for Kokoro, system voices for others) |
 | Speed | 1.0 | Speech rate multiplier (0.5x to 2.0x) |
+| Style | Off | Off, Practice (silence after each sentence, to say it back) or Flow (whole passages, ElevenLabs only) |
+| Practice time | 1.3 | The silence in Practice, as a multiple of how long the sentence took |
 | Language | en | Language code for TTS |
 | Resolve citations | On | Convert `[@key]` to APA format using .bib file |
 | Skip code blocks | On | Don't read fenced code blocks aloud |
