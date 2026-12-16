@@ -369,7 +369,7 @@ Reference he approved: the 42 s Practice sample and the plan, vault `01-projects
 
 ### Bullets in Jump to Section (Américo, 2026-12-16: "is there a way for me to see the bullet points to jump beteewn them if I wanna?" and "off course that I can expand it and close as I whish ok")
 
-- [x] ISC-249 (2026-12-16: tests; live, eight bullets in five sections opened one section at a time and all at once, "Demos and proofs of concept" landed at the eyeline like a heading, right-click read "Server on Linux" aloud): each section with bullets has a list button that shows or hides its top-level bullets, and one button in the panel header does all of them. They are closed until asked for, named by their bold opening words or else their first words. A click jumps to the bullet and a right-click reads from it, in the floating window too. Section numbers on the phone, the Stream Deck and in takes do not change.
+- [x] ISC-249 (2026-12-16: tests; live, eight bullets in five sections opened one section at a time and all at once, "Demos and proofs of concept" landed at the eyeline like a heading, right-click read "Server on Linux" aloud): each section with bullets has a list button that shows or hides its top-level bullets, and one button in the panel header does all of them. They are closed until asked for, in each note, named by their bold opening words or else their first words. A click jumps to the bullet and a right-click reads from it, in the floating window too. Section numbers on the phone, the Stream Deck and in takes do not change.
 
 ## Anti-criteria
 

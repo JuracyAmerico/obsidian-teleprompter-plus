@@ -39,6 +39,10 @@ describe('ISC-249: wiring', () => {
 		expect(list).not.toContain("'li'")
 	})
 
+	test('another note starts closed', () => {
+		expect(app).toContain('if (bulletsPath !== openBulletsPath) openBullets = new Set()')
+	})
+
 	test('a bullet travels to the floating window with its section', () => {
 		const section = { line: 4, text: 'Opening', occurrence: 0 }
 		for (const name of ['jump-to-header-by-id', 'tts-from-section']) {

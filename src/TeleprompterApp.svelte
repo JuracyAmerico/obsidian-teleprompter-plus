@@ -865,6 +865,7 @@
   // ISC-249: the bullets of each section, and the sections whose bullets are shown
   let sectionBullets = $state.raw<Map<string, string[]>>(new Map())
   let openBullets = $state<Set<string>>(new Set())
+  let openBulletsPath: string | null = null
   let navigationWidth = $state(settings.defaultNavigationWidth || 250) // Default width in pixels
   let isResizing = $state(false)
   let yamlLineOffset = $state(0) // Track how many lines the YAML took
@@ -1663,6 +1664,10 @@
           // the rebuild: a heading added above it shifts its index, not its line or title.
           const previousRef = sectionRef(headersList, currentVisibleIndex)
           headersList = extractHeadersFromDOM()
+          // Another note starts with its bullets closed; heading ids repeat from note to note
+          const bulletsPath = currentSourcePath()
+          if (bulletsPath !== openBulletsPath) openBullets = new Set()
+          openBulletsPath = bulletsPath
           sectionBullets = bulletsBySection(scriptOutline().map(({ item }) => item))
           currentVisibleIndex = findSection(headersList, previousRef)
           jumpHold = null
