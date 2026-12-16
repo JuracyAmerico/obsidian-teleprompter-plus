@@ -123,6 +123,43 @@ describe('ISC-237: practice leaves time to say it back', () => {
 		service.destroy()
 	})
 
+	test('whoever listens hears "your turn" end when the next sentence starts, with a free voice too', async () => {
+		for (const skip of [false, true]) {
+			const { engine, service, states } = await reading('practice')
+			engine.finish(10)
+			expect(states.at(-1)?.phase).toBe('your-turn')
+			if (skip) void service.togglePlayPause()
+			await wait(skip ? 0 : 900)
+			expect(engine.calls.at(-1)).toBe('B.')
+			expect(states.at(-1)?.phase).toBe('speaking')
+			service.destroy()
+		}
+	})
+
+	test('a sentence that ends twice moves the reading once', async () => {
+		const { engine, service } = await reading('practice')
+		engine.finish(10)
+		engine.finish(10)
+		void service.togglePlayPause()
+		await wait(900)
+		expect(engine.calls.filter(call => call.endsWith('.'))).toEqual(['A.', 'B.'])
+		service.destroy()
+	})
+
+	test('a [pause] longer than the silence is kept', async () => {
+		const { engine, service } = await reading('practice')
+		service.setDocument({ ...DOC, pauseBeforeMs: [0, 1200, 0] })
+		void service.play()
+		await wait(0)
+		engine.calls = []
+		engine.finish(10)
+		await wait(1000)
+		expect(engine.calls).toEqual([])
+		await wait(300)
+		expect(engine.calls).toEqual(['B.'])
+		service.destroy()
+	})
+
 	test('the last sentence also gets its turn, then the reading ends', async () => {
 		const { engine, service } = await reading('practice')
 		void service.nextSentence()

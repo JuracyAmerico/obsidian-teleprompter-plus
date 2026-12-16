@@ -70,6 +70,7 @@ Right-click the speaker button, or Settings → Text-to-speech → **Reading sty
 
 - **Off** reads one sentence after another.
 - **Practice** leaves silence after each sentence so you can say it back. Press Play to move on sooner.
+  A longer `[pause]` in the script is kept.
 - **Flow** records whole passages at once, so the tone carries from sentence to sentence.
 
 A passage ends at a heading, at a `[pause]`, or at about 600 characters. Practice and Flow share one

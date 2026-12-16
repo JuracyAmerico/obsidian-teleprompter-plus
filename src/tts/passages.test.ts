@@ -285,6 +285,60 @@ describe('ISC-243: the controls work inside a passage', () => {
 		service.destroy()
 	})
 
+	test('a new speed during the practice silence does not end the sentence again', async () => {
+		const { service, io, started } = await playing('practice')
+		await until(() => service.getState().phase === 'your-turn')
+		for (const rate of [1.1, 1.2, 1.3]) { service.setRate(rate); await wait(30) }
+		void service.togglePlayPause()
+		await until(() => service.getState().currentSentenceIndex === 1)
+		await until(() => service.getState().phase === 'your-turn')
+		// The second sentence gets its whole turn: no timer is left over from the first
+		await wait(850)
+		expect(started.map(s => s.index)).toEqual([0, 1])
+		expect(io.requests).toHaveLength(1)
+		service.destroy()
+	})
+
+	test('Stop while the voice is being prepared leaves nothing of it for the next reading', async () => {
+		const { service, phases } = await reading('flow', THREE)
+		void service.play()
+		expect(phases.at(-1)).toBe('preparing')
+		service.stop()
+		service.setReadingStyle('off')
+		phases.length = 0
+		void service.play()
+		await wait(60)
+		expect(phases).toEqual(['speaking'])
+		service.destroy()
+	})
+
+	test('a next passage that cannot be fetched is asked for once ahead, not at every sentence', async () => {
+		const io = new TimedIO()
+		const answer = io.request.bind(io)
+		let refused = 0
+		io.request = param => {
+			if (!(JSON.parse(param.body as string) as { text: string }).text.includes('Next.')) return answer(param)
+			refused++
+			return Promise.resolve({ status: 429, arrayBuffer: new ArrayBuffer(0), json: null })
+		}
+		const { service } = await reading('flow', docOf([['Hello.', 'World.', 'Again.'], ['Next.', 'Part.']]), io)
+		void service.play()
+		await until(() => service.getState().currentSentenceIndex === 2)
+		await wait(20)
+		expect(refused).toBe(1)
+		service.destroy()
+	})
+
+	test('a passage of one sentence needs no timing', async () => {
+		const io = new TimedIO()
+		io.timing = () => null
+		const { service } = await reading('flow', docOf([['Only one.']]), io)
+		void service.play()
+		await until(() => service.getState().playbackState === 'idle')
+		expect(io.requests).toHaveLength(1)
+		service.destroy()
+	})
+
 	test('Loop says the same sentence again', async () => {
 		const { service, io, started } = await playing()
 		service.setLoop(true)

@@ -63,4 +63,8 @@ describe('ISC-245: remotes set and see the style', () => {
 		expect(app).toContain('readAloudState: ttsPlaybackState')
 		expect(app).toContain("readAloudPhase: ttsPlaybackState === 'playing' ? ttsPhase : null")
 	})
+
+	test('closing the prompter while it reads tells the remotes the reading is over', () => {
+		expect(app).toContain("if (ttsPlaybackState !== 'idle') plugin?.broadcastState({ readAloudState: 'idle', readAloudPhase: null })")
+	})
 })

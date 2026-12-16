@@ -84,6 +84,8 @@ export class TTSService {
 	/** The silence between two sentences (line gap or a `[pause]` cue), while it runs. */
 	private gapTimer: ReturnType<typeof setTimeout> | null = null
 	private phase: ReadingPhase = 'speaking'
+	/** The phase the listeners last heard */
+	private toldPhase: ReadingPhase = 'speaking'
 	/** The document's passages, worked out once per document. */
 	private passages: { doc: TTSDocument; ranges: Array<[number, number]> } | null = null
 
@@ -577,8 +579,9 @@ export class TTSService {
 		this.phase = 'preparing'
 		try {
 			const spoken = this.engine.speak(text, options)
+			// An engine that cannot say when its sound starts is taken to speak at once
 			if (this.style === 'off' || !this.engine.onStart) this.phase = 'speaking'
-			else if (this.phase === 'preparing') this.emitStateChange()
+			if (this.phase !== this.toldPhase) this.emitStateChange()
 			await spoken
 		} catch (err) {
 			// A sentence that was stopped or skipped may fail on its way out; that is not the reader's problem.
@@ -607,6 +610,7 @@ export class TTSService {
 	/** Abandons the sentence in the engine. Whatever it was doing, play must speak afresh. */
 	private halt(): void {
 		this.clearGap()
+		this.phase = 'speaking'
 		this.speechTurn++
 		this.resumeFresh = true
 		this.engine?.stop()
@@ -614,6 +618,8 @@ export class TTSService {
 
 	private onSentenceEnd(spokenMs?: number): void {
 		if (this.isDestroyed || this.playbackState !== 'playing') return
+		// Already in the silence after this sentence: it has ended once
+		if (this.gapTimer) return
 
 		for (const listener of this.sentenceEndListeners) {
 			listener({ index: this.currentIndex })
@@ -628,7 +634,7 @@ export class TTSService {
 				this.clearGap()
 				if (this.isDestroyed || this.playbackState !== 'playing') return
 				this.advance(0)
-			}, wait)
+			}, Math.max(wait, this.scriptedPauseMs()))
 			this.setPhase('your-turn')
 			return
 		}
@@ -636,6 +642,11 @@ export class TTSService {
 		const passage = this.passageRange(this.currentIndex)
 		const goesOn = this.style === 'flow' && passage !== null && this.currentIndex < passage[1]
 		this.advance(goesOn ? 0 : undefined)
+	}
+
+	/** A [pause] written before the next sentence: the practice silence is at least that long. */
+	private scriptedPauseMs(): number {
+		return this.loop ? 0 : this.document?.pauseBeforeMs?.[this.currentIndex + 1] ?? 0
 	}
 
 	/**
@@ -690,6 +701,7 @@ export class TTSService {
 
 	private emitStateChange(): void {
 		const state = this.getState()
+		this.toldPhase = state.phase
 		for (const listener of this.stateChangeListeners) {
 			listener(state)
 		}

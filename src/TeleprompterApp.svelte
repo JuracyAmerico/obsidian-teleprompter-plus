@@ -5712,6 +5712,8 @@
         ttsService.destroy()
         ttsService = null
         ttsInitialized = false
+        // Its listeners are gone, so nothing else tells the remotes that this reading is over
+        if (ttsPlaybackState !== 'idle') plugin?.broadcastState({ readAloudState: 'idle', readAloudPhase: null })
       }
 
       // Cleanup BroadcastChannel

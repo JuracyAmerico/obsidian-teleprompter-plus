@@ -156,6 +156,8 @@ export class ElevenLabsEngine implements TTSEngine {
 	private cutTimer: ReturnType<typeof setTimeout> | null = null
 	/** Passages whose timing did not cover their text: read by sentence, and never paid for again. */
 	private untimed: Set<string> = new Set()
+	/** Passages whose early request failed */
+	private readonly failedHints = new Set<string>()
 	/** The clip of the current turn, from the moment its bytes arrive until it ends or is stopped. */
 	private clip: Clip | null = null
 	/** Bumped by stop() and by every speak(): a fetch from an older turn is dropped when it lands. */
@@ -277,7 +279,10 @@ export class ElevenLabsEngine implements TTSEngine {
 	/** Pre-warm the cache for the next sentence so the following speak() is instant. */
 	hintNext(text: string, options: SpeakOptions): void {
 		if (options.passage) {
-			void this.passageFor(this.passageKey(options.passage), options.passage).catch(() => { /* retried by speak() */ })
+			// Every sentence of a passage hints the same next one: a request that failed waits for speak()
+			const key = this.passageKey(options.passage)
+			if (this.failedHints.has(key)) return
+			void this.passageFor(key, options.passage).catch(() => { this.failedHints.add(key) })
 			return
 		}
 		const key = this.cacheKey(text, options)
@@ -309,7 +314,8 @@ export class ElevenLabsEngine implements TTSEngine {
 		this.rate = clampRate(rate)
 		if (!this.clip) return
 		this.clip.loaded.audio.playbackRate = this.rate
-		if (!this.paused) this.watchCut(this.clip)
+		// A clip parked at the end of its sentence has no cut to wait for; a new one would end it twice
+		if (!this.paused && this.cutTimer) this.watchCut(this.clip)
 	}
 
 	async getVoices(): Promise<TTSVoice[]> {
@@ -436,7 +442,8 @@ export class ElevenLabsEngine implements TTSEngine {
 		const res = await this.requestSpeech('/with-timestamps', 'application/json', passageText(part.sentences), part)
 		const body = res.json as { audio_base64?: string; alignment?: Alignment } | null
 		if (!body?.audio_base64) throw new Error('ElevenLabs: the server answered with no audio.')
-		const cuts = sentenceCuts(part.sentences, body.alignment)
+		// One sentence needs no cuts, so no timing either
+		const cuts = part.sentences.length === 1 ? [] : sentenceCuts(part.sentences, body.alignment)
 		if (!cuts) return new ArrayBuffer(0)
 		const audio = base64ToBytes(body.audio_base64)
 		return packPassage(audio, await cutsInSilence(audio, cuts))
