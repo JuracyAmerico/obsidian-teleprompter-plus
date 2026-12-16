@@ -286,14 +286,21 @@ export class TTSService {
 		const sectionIndex = this.document.sections.findIndex(s => s.headingId === headingId)
 		if (sectionIndex === -1) return
 
-		const wasPlaying = this.playbackState === 'playing'
-		this.halt()
-
 		// Find the first sentence in this section
 		const sentenceIndex = this.document.sectionMap.indexOf(sectionIndex)
-		if (sentenceIndex !== -1) {
-			this.currentIndex = sentenceIndex
-		}
+		await this.moveTo(sentenceIndex === -1 ? this.currentIndex : sentenceIndex)
+	}
+
+	/** Jump to one sentence: it is read at once while playing, else it waits there. */
+	async jumpToSentence(index: number): Promise<void> {
+		if (!this.document || !Number.isInteger(index) || index < 0 || index >= this.document.allSentences.length) return
+		await this.moveTo(index)
+	}
+
+	private async moveTo(index: number): Promise<void> {
+		const wasPlaying = this.playbackState === 'playing'
+		this.halt()
+		this.currentIndex = index
 
 		if (wasPlaying) {
 			this.setPlaybackState('playing')

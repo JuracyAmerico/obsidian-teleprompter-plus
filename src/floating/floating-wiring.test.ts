@@ -292,7 +292,7 @@ describe('read-aloud runs in the floating view while a script floats (ISC-144)',
 		expect(functionBody('toggleTTS')).toContain("sendTTSToFloating('teleprompter:tts-toggle')")
 		expect(functionBody('ttsNextSentence')).toContain("sendTTSToFloating('teleprompter:tts-next-sentence')")
 		expect(functionBody('ttsPrevSentence')).toContain("sendTTSToFloating('teleprompter:tts-prev-sentence')")
-		expect(functionBody('startTTSFromSection')).toContain("sendTTSToFloating('teleprompter:tts-from-section', { headerId, section: sectionOfHeader(headerId) })")
+		expect(functionBody('startTTSFromSection')).toContain("sendTTSToFloating('teleprompter:tts-from-section', { headerId, section: sectionOfHeader(headerId), bullet })")
 		expect(functionBody('stopTTS')).toContain("plugin.floatingSession.forward('teleprompter:tts-stop')")
 	})
 

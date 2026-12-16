@@ -548,9 +548,11 @@ export class ElevenLabsEngine implements TTSEngine {
 
 	private moveTo(clip: Clip, position: number): void {
 		if (!clip.passage) return
+		// Only reading on to the next sentence may start a little off its cut: Repeat and Previous go back to it
+		const tolerance = position === clip.passage.position + 1 ? SEEK_TOLERANCE_S : 0
 		clip.passage.position = position
 		const at = ElevenLabsEngine.startOf(clip)
-		if (Math.abs(clip.loaded.audio.currentTime - at) > SEEK_TOLERANCE_S) clip.loaded.audio.currentTime = at
+		if (Math.abs(clip.loaded.audio.currentTime - at) > tolerance) clip.loaded.audio.currentTime = at
 	}
 
 	/** How long a passage's sentence took to say; a sentence spoken by itself is not measured. */

@@ -49,6 +49,7 @@
   import { markStageCues } from './parser/stage-cues'
   import { calloutBlockquote } from './parser/callout'
   import { currentSection, findSection, holdAfterJump, scrollTopForHeading, sectionAtReadingLine, sectionRef, type JumpHold, type SectionRef } from './sections'
+  import { bulletsBySection, toggleAllBullets, type OutlineItem } from './section-bullets'
   import { wakeHoldAction } from './wake-hold'
   import { PAGE_TURN_SHARE, hotkeyAction } from './pedal-keys'
   import { shortcutRows } from './shortcuts-list'
@@ -861,6 +862,9 @@
   let headerElements = $state<Map<string, HTMLElement>>(new Map())
   let currentFileName = $state('')
   let collapsedHeaders = $state<Set<string>>(new Set())
+  // ISC-249: the bullets of each section, and the sections whose bullets are shown
+  let sectionBullets = $state.raw<Map<string, string[]>>(new Map())
+  let openBullets = $state<Set<string>>(new Set())
   let navigationWidth = $state(settings.defaultNavigationWidth || 250) // Default width in pixels
   let isResizing = $state(false)
   let yamlLineOffset = $state(0) // Track how many lines the YAML took
@@ -1659,6 +1663,7 @@
           // the rebuild: a heading added above it shifts its index, not its line or title.
           const previousRef = sectionRef(headersList, currentVisibleIndex)
           headersList = extractHeadersFromDOM()
+          sectionBullets = bulletsBySection(scriptOutline().map(({ item }) => item))
           currentVisibleIndex = findSection(headersList, previousRef)
           jumpHold = null
 
@@ -2036,6 +2041,51 @@
     })
 
     return result
+  }
+
+  /** The listed headings and the top-level bullets, in page order, each with its element. */
+  function scriptOutline(): Array<{ item: OutlineItem; element: HTMLElement }> {
+    const outline: Array<{ item: OutlineItem; element: HTMLElement }> = []
+    if (!contentArea) return outline
+    const listed = 'h1[data-header-id], h2[data-header-id], h3[data-header-id]'
+    contentArea.querySelectorAll<HTMLElement>(`${listed}, li`).forEach(element => {
+      if (element.tagName !== 'LI') {
+        outline.push({ item: { kind: 'heading', id: element.getAttribute('data-header-id') ?? '' }, element })
+        return
+      }
+      // A bullet under a bullet is part of it
+      if (element.parentElement?.closest('li') || element.closest('.footnotes')) return
+      const own = element.cloneNode(true) as HTMLElement
+      own.querySelectorAll('ul, ol').forEach(list => list.remove())
+      const text = own.textContent ?? ''
+      outline.push({ item: { kind: 'bullet', text, lead: own.querySelector('strong, b')?.textContent ?? '' }, element })
+    })
+    return outline
+  }
+
+  /** The element of a section's nth bullet, looked up when needed: a render replaces them all. */
+  function bulletElement(headerId: string, bullet: number): HTMLElement | null {
+    const outline = scriptOutline()
+    const start = outline.findIndex(({ item }) => item.kind === 'heading' && item.id === headerId)
+    if (start < 0) return null
+    for (let i = start + 1, n = 0; i < outline.length && outline[i].item.kind === 'bullet'; i++, n++) {
+      if (n === bullet) return outline[i].element
+    }
+    return null
+  }
+
+  /** The sentence read aloud that holds a bullet's first words, or -1. */
+  function sentenceOfBullet(bullet: HTMLElement): number {
+    const inside = ttsSentenceElements.findIndex(el => bullet.contains(el))
+    if (inside >= 0 || !bullet.isConnected) return inside
+    // Its words finish a sentence begun on a line above: reading starts with that sentence
+    return ttsSentenceElements.findLastIndex(el => el.isConnected && (el.compareDocumentPosition(bullet) & 4) !== 0)
+  }
+
+  function toggleBullets(headerId: string) {
+    const next = new Set(openBullets)
+    if (!next.delete(headerId)) next.add(headerId)
+    openBullets = next
   }
 
   // Helper function to access headers (for compatibility)
@@ -5050,7 +5100,7 @@
     // repeated "Situation".
     jumpToSection: ({ target }) => {
       const id = headerIdForSection(target)
-      if (id) jumpToHeader(id)
+      if (id) jumpToHeader(id, target.bullet)
     },
     toggleNavigation: () => toggleNavigation(),
     setNavigation: ({ visible }) => {
@@ -5165,7 +5215,7 @@
     stopTTS: () => stopTTS(),
     readFromSection: ({ target }) => {
       const id = headerIdForSection(target)
-      if (id) void startTTSFromSection(id)
+      if (id) void startTTSFromSection(id, target.bullet)
     },
     stepTTSSentence: ({ direction }) => { void (direction > 0 ? ttsNextSentence() : ttsPrevSentence()) },
     repeatTTSSentence: () => { void ttsRepeat() },
@@ -5709,11 +5759,13 @@
       // Cleanup TTS
       ttsErrorNotice?.hide()
       if (ttsService) {
+        // Its own reading: ttsPlaybackState can be the floating window's, which goes on
+        const wasReading = ttsService.getState().playbackState !== 'idle'
         ttsService.destroy()
         ttsService = null
         ttsInitialized = false
         // Its listeners are gone, so nothing else tells the remotes that this reading is over
-        if (ttsPlaybackState !== 'idle') plugin?.broadcastState({ readAloudState: 'idle', readAloudPhase: null })
+        if (wasReading) plugin?.broadcastState({ readAloudState: 'idle', readAloudPhase: null })
       }
 
       // Cleanup BroadcastChannel
@@ -6039,6 +6091,12 @@
     jumpToHeader(headerId)
   }
 
+  /** The same for one bullet of a section. */
+  function jumpFromBullet(headerId: string, bullet: number) {
+    forwardToFloating('teleprompter:jump-to-header-by-id', { headerId, section: sectionOfHeader(headerId), bullet })
+    jumpToHeader(headerId, bullet)
+  }
+
   /** The cross-view reference for one of this view's heading ids, or null when it is not listed. */
   function sectionOfHeader(headerId: string): SectionRef | null {
     const list = headers()
@@ -6057,8 +6115,10 @@
     return typeof detail?.headerId === 'string' && detail.headerId ? detail.headerId : null
   }
 
-  function jumpToHeader(headerId: string) {
-    const element = headerElements.get(headerId)
+  /** To a section, or to one of its bullets. */
+  function jumpToHeader(headerId: string, bullet?: number) {
+    const bulletEl = bullet === undefined ? null : bulletElement(headerId, bullet)
+    const element = bulletEl ?? headerElements.get(headerId)
     if (element && contentArea) {
       // Set flag to prevent scroll handler from overriding index
       isProgrammaticJump = true
@@ -6106,7 +6166,8 @@
       // If TTS is active, also jump TTS to this section. While a script floats, the jump reaches
       // the floating view's reading through the forwarded jump; this view's own service is not it.
       if (ownsTTS() && ttsService && ttsPlaybackState !== 'idle') {
-        void ttsService.jumpToSection(headerId)
+        const sentence = bulletEl ? sentenceOfBullet(bulletEl) : -1
+        void (sentence >= 0 ? ttsService.jumpToSentence(sentence) : ttsService.jumpToSection(headerId))
       }
 
       // If voice tracking is listening, move its attention to this section too, so it follows your
@@ -6126,10 +6187,10 @@
     }
   }
 
-  // Start TTS from a specific section (right-click on nav item)
-  async function startTTSFromSection(headerId: string): Promise<void> {
+  // Start TTS from a specific section, or one of its bullets (right-click on nav item)
+  async function startTTSFromSection(headerId: string, bullet?: number): Promise<void> {
     // The section travels by line and title with the id (see jump-to-header-by-id)
-    if (sendTTSToFloating('teleprompter:tts-from-section', { headerId, section: sectionOfHeader(headerId) })) return
+    if (sendTTSToFloating('teleprompter:tts-from-section', { headerId, section: sectionOfHeader(headerId), bullet })) return
     if (!ttsInitialized) {
       await initTTS()
     }
@@ -6155,7 +6216,10 @@
 
     // Jump to the section and start playing. A jump: the take open elsewhere is not a read of one section.
     takeTracker.discard()
-    await ttsService.jumpToSection(headerId)
+    const bulletEl = bullet === undefined ? null : bulletElement(headerId, bullet)
+    const sentence = bulletEl ? sentenceOfBullet(bulletEl) : -1
+    if (sentence >= 0) await ttsService.jumpToSentence(sentence)
+    else await ttsService.jumpToSection(headerId)
     if (ttsPlaybackState !== 'playing') {
       await ttsService.play()
     }
@@ -7532,6 +7596,16 @@
         <div class="resize-handle" onmousedown={startResize} role="separator" aria-label="Resize navigation panel"></div>
         <div class="nav-header">
           <strong>Jump to Section</strong>
+          {#if sectionBullets.size > 0}
+            {@const allOpen = [...sectionBullets.keys()].every(id => openBullets.has(id))}
+            <button
+              class="bullets-toggle"
+              class:open={allOpen}
+              onclick={() => { openBullets = toggleAllBullets(sectionBullets.keys(), openBullets) }}
+              title={allOpen ? 'Hide all bullets' : 'Show all bullets'}
+              aria-label={allOpen ? 'Hide all bullets' : 'Show all bullets'}
+            ><span use:setIconAction={'list'}></span></button>
+          {/if}
         </div>
 
         <!-- Progress summary: one compact row, so the section titles get the room (ISC-135) -->
@@ -7579,7 +7653,29 @@
                 >
                   {header.text}
                 </button>
+                {#if sectionBullets.has(header.id)}
+                  <button
+                    class="bullets-toggle"
+                    class:open={openBullets.has(header.id)}
+                    aria-expanded={openBullets.has(header.id)}
+                    onclick={() => toggleBullets(header.id)}
+                    title={openBullets.has(header.id) ? 'Hide bullets' : 'Show bullets'}
+                    aria-label="{openBullets.has(header.id) ? 'Hide' : 'Show'} bullets of {header.text}"
+                  ><span use:setIconAction={'list'}></span></button>
+                {/if}
               </div>
+              {#if openBullets.has(header.id)}
+                {#each sectionBullets.get(header.id) ?? [] as label, bullet}
+                  {#if label}
+                    <button
+                      class="nav-bullet level-{header.level}"
+                      onclick={() => jumpFromBullet(header.id, bullet)}
+                      oncontextmenu={(e) => { e.preventDefault(); void startTTSFromSection(header.id, bullet) }}
+                      title="Click: jump to bullet | Right-click: read from here"
+                    >{label}</button>
+                  {/if}
+                {/each}
+              {/if}
             {/if}
           {/each}
         </div>
@@ -8663,6 +8759,9 @@
   }
 
   .nav-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     padding: 1rem;
     border-bottom: 1px solid var(--background-modifier-border);
     font-size: 0.9rem;
@@ -8773,6 +8872,72 @@
     font-size: 0.9rem;
     border-radius: 3px;
     border-left: 3px solid transparent;
+  }
+
+  /* ISC-249: the bullets of a section, closed until asked for */
+  .bullets-toggle {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    margin: 0 0.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 3px;
+  }
+
+  .bullets-toggle span {
+    display: flex;
+  }
+
+  .bullets-toggle :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+
+  .bullets-toggle:hover {
+    color: var(--text-normal);
+    background: var(--background-modifier-hover);
+  }
+
+  .bullets-toggle.open {
+    color: var(--interactive-accent);
+  }
+
+  .nav-bullet {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 0.3rem 0.5rem 0.3rem 2.75rem;
+    border: none;
+    box-shadow: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.3;
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+  }
+
+  .nav-bullet.level-2 {
+    padding-left: 3.5rem;
+  }
+
+  .nav-bullet.level-3 {
+    padding-left: 4.5rem;
+  }
+
+  .nav-bullet:hover {
+    color: var(--text-normal);
+    background: var(--background-modifier-hover);
   }
 
   .nav-item:hover {

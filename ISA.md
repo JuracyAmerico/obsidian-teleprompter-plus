@@ -4,7 +4,7 @@ slug: teleprompter-plus
 project: Teleprompter Plus
 effort: E3
 phase: climbing
-progress: 235/245
+progress: 236/246
 mode: algorithm
 started: 2026-10-29
 updated: 2026-12-16
@@ -367,6 +367,10 @@ Reference he approved: the 42 s Practice sample and the plan, vault `01-projects
 - [x] ISC-246 (2026-12-16: tp-cli 0dfb3b2, 7 tests; live, every style and read start confirmed by the prompter's state, tp_voice called over MCP): `tp voice [off|practice|flow|next]` and `tp read [start|stop|toggle]` set and report them, confirmed by the prompter's state, and the MCP tools `tp_voice` and `tp_read` call them.
 - [x] ISC-247 (2026-12-16: lifeos-keys ISC-54; three runs of the press command moved the style and the face followed; owed: a press by hand): a Stream Deck key shows Off, Practice or Flow, follows a change made anywhere, and a press moves to the next style.
 
+### Bullets in Jump to Section (Américo, 2026-12-16: "is there a way for me to see the bullet points to jump beteewn them if I wanna?" and "off course that I can expand it and close as I whish ok")
+
+- [x] ISC-249 (2026-12-16: tests; live, eight bullets in five sections opened one section at a time and all at once, "Demos and proofs of concept" landed at the eyeline like a heading, right-click read "Server on Linux" aloud): each section with bullets has a list button that shows or hides its top-level bullets, and one button in the panel header does all of them. They are closed until asked for, named by their bold opening words or else their first words. A click jumps to the bullet and a right-click reads from it, in the floating window too. Section numbers on the phone, the Stream Deck and in takes do not change.
+
 ## Anti-criteria
 
 - ANTI-1: a floating window that cannot be unlocked: no path may start locked or leave the window click-through after `exit()`.
@@ -630,6 +634,7 @@ Reference he approved: the 42 s Practice sample and the plan, vault `01-projects
 | ISC-245 | bun-test | commands registered and documented, state fields sent | 0 fail | bun test src/tts/reading-style-wiring.test.ts scripts/gen-ws-docs.test.ts |
 | ISC-246 | bash | tp voice and the MCP tools against the live prompter | ok:true and the state matches | cd ~/Projects/tp-cli && bun test && tp voice |
 | ISC-247 | manual | the key on the deck shows the style and a press changes it | face follows, style changes | live run, evidence in the criterion |
+| ISC-249 | bun-test | labels, place in the section, show and hide, command carries the bullet, section list unchanged | 0 fail | bun test src/section-bullets.test.ts |
 | ANTI-1 | bun-test | exit leaves the window clickable | pass | bun test src/floating/floating-window.test.ts -t "click-through" |
 | ANTI-2 | bash | no hidden-from-share promise | exit 1 | rg -q -i "hidden from screen" README.md |
 
@@ -701,6 +706,10 @@ Lane: inline (one small Bun CLI over the existing WebSocket); builds after Stage
 Criteria: ISC-236, ISC-237, ISC-238, ISC-239, ISC-240, ISC-241, ISC-242, ISC-243, ISC-244, ISC-245, ISC-246, ISC-247, ISC-248
 Lane: inline
 
+### F17: Bullets in Jump to Section
+Criteria: ISC-249
+Lane: inline
+
 ## Fog
 
 - A Pandoc line block (`| Name` lines in a cover letter) still shows its pipes on screen, seen 2026-11-05. Speech is clean. Not fixed: not asked.
@@ -708,6 +717,7 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-16 10:10: ISC-249 and F17 added. Prompted by: Américo, "is there a way for me to see the bullet points to jump beteewn them if I wanna?" and "off course that I can expand it and close as I whish ok" Cause: self-contained feature, no defect (`no class`). Decision: bullets are a list of their own beside the section list, found again on the page at each jump; the section command carries the bullet's place, so no new command. Rejected: adding bullets to the section list, which would shift every section number used by the remotes. Same commit, from the cross-vendor review of 22127f8: Loop on a sentence under 0.15 s goes back to its start (ISC-243), and closing a view that only mirrors the floating reading no longer reports idle (ISC-245). Criteria: ISC-249, ISC-243, ISC-245. Proof: bun test src/section-bullets.test.ts src/tts/passages.test.ts src/tts/reading-style-wiring.test.ts; not released, 0.13.0 needs his word.
 - 2026-12-16 10:05: ISC-237, ISC-240 and ISC-245 tightened. Prompted by: the read-only audit of 432ba31 (ERR-20261216-142107-d8c2), seven findings, five reproduced by tests that fail on 432ba31. Cause: the service changed `phase` without telling its listeners, and a parked clip could be armed to end again. Decision: the service emits whenever the phase differs from the last one told, a sentence already in its silence cannot end again, and Stop clears the phase. Rejected: an emit at each place that sets the phase, which the next new place would miss. Criteria: ISC-237, ISC-240, ISC-245. Proof: bun test src/tts/reading-style.test.ts src/tts/passages.test.ts src/tts/reading-style-wiring.test.ts.
 - 2026-12-16 09:50: ISC-248 added, ISC-236 to ISC-248 ticked. Prompted by: ERR-20261216-142107-d8c2, and Américo mid-build: "can t+ right a small block? word? phrase? sentese?" then "sentence-level highlighting suggestion sonds good for me boy". Cause: the highlight marked the element a sentence came from. Decision: match sentence to page on letters and digits, keep the place as a letter count so voice tracking's rewrapping cannot break it, and paint it with the browser's highlight registry, which changes nothing on the page. Word highlighting left out: only ElevenLabs gives word times. Two faults found by the live runs. (1) v4 reports a sentence's end up to half a second late, so a cut made from reported times let the next word start before the practice silence; cuts now move to the middle of the nearest silence in the decoded sound (snapToSilence), reported times only when there is none. (2) The read-aloud badge sat behind the docked toolbar since a0e8fb3, unseen; it is now in the reading area, as the voice badge already was (class search: the badge was the last overlay placed against the window rather than the reading area).
 - 2026-12-16 09:30: ISC-236 to ISC-247 and F16 added. Prompted by: ERR-20261216-142107-d8c2, Américo, "amazing , yes follow the plan and at the end tell me where I should turn on or of this feature, please make sure we can do that with SD key , mcp etc, make sense?" Cause: self-contained feature, no defect (`no class`). Decision: one recording per passage serves both styles, through ElevenLabs' with-timestamps endpoint; the service still speaks one sentence at a time and the engine keeps the clip running between sentences of a passage, so every transport control keeps its one code path. Outside facts proven against the real service on 2026-12-16: the alignment returns the exact text sent on v4, v4 Turbo, Multilingual v2, Flash v2.5 and Turbo v2.5, so Flow needs ElevenLabs but not v4; v4 reads unknown brackets aloud ("Situation", "Trend"), hence the fixed word list; a sentence's reported start can run 0.3 s after its sound, so cuts are made from the end of the sentence before. Not released: publishing 0.13.0 needs his word.
@@ -769,6 +779,7 @@ Lane: inline
 
 ## Status
 
+acceptance: pass 2026-12-16 (F17) ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/jump-to-section-bullets.png, driven in the live vault by the builder; Américo has not used it yet.
 acceptance: pass 2026-12-16 (F16) ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/practice-your-turn.png ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/sentence-highlight.png ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/flow.png ~/Documents/Notes/01-projects/obsidian-teleprompter-plus/evidence-2026-12-16-voice/style-buttons.png. Américo heard Practice in his own vault: "ohhh I see good pratice I like it".
 
 acceptance: pass 2026-10-30 (all four runtime checks; mic-blocked Notice + Retry seen on the Vosk path, /tmp/clipboard_image_1793396070.png, /tmp/clipboard_image_1793395959.png; Américo: "It work now". Apple-path denial could not be forced on this Mac, see Decisions) — earlier notes: — Américo at the Mac, rebuilt helper (Oct 30 build) + new main.js: granted start → "Listening…" and tracking followed his reading to the end of the GeoSentinel 2-min script ("the track is almost perfect now"); ~3 min silence held position and kept listening (screenshots /tmp/clipboard_image_1793394059.png, /tmp/clipboard_image_1793394287.png). Preset switch mid-read (Voice Pace Presets menu → Rehearsal) kept listening and position ("working great", /tmp/clipboard_image_1793394390.png). Still owed: mic-denied Notice (ISC-17). Deny test 2026-10-30: the Apple helper kept listening with Obsidian's mic switch OFF (it holds its own TCC grant, not listed in Settings; `tccutil reset Microphone com.teleprompterplus.stt` refused, -10814), so a denial could not be forced on the Apple path. With the helper hidden, the plugin fell back to Vosk; with Obsidian's mic OFF, Vosk sat on "Initializing…" with no message (/tmp/clipboard_image_1793394981.png). Cause not yet known (model load vs a getUserMedia that never settles). The Vosk start path has no start timeout: new gap.

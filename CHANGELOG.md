@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Flow: whole passages in one performance.** With ElevenLabs, sentences are recorded together, up to the next heading, `[pause]` or about 600 characters, so the voice carries its tone from one to the next. The highlight still follows each sentence. Practice and Flow play the same recording, so switching between them costs nothing more.
 - **Choose the style where you are.** Right-click the speaker button for Off, Practice and Flow, or use Settings, four Obsidian commands, or the remote (`read-aloud-style-off`, `read-aloud-style-practice`, `read-aloud-style-flow`, `cycle-read-aloud-style`). Off is the default and reads as before.
 - **ElevenLabs v4 and v4 Turbo.** They also perform delivery cues such as `[warm]` or `[thoughtful]` in English, Portuguese and French. Only known delivery words are sent; every other cue, such as `[STAR: Situation]`, stays silent. Add your own words in Settings → Text-to-speech → ElevenLabs → Delivery words.
+- **Bullets in Jump to Section.** The list button beside a section shows or hides its bullets, and the one at the top of the panel does all of them. Click a bullet to jump to it, right-click to read from it.
 
 ### Changed
 - **Read aloud highlights the sentence being spoken**, not the whole paragraph or bullet, with every voice. In a long paragraph the page follows sentence by sentence.

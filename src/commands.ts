@@ -24,6 +24,8 @@ export const VOICE_PRESET_NAMES: readonly VoicePreset[] = ['conservative', 'bala
 export interface SectionTarget {
 	headerId?: string
 	section?: Partial<SectionRef>
+	/** A bullet of that section, counted from 0 in page order. */
+	bullet?: number
 }
 
 /** The appearance fields an "apply all settings" command may carry; a missing field is left alone. */
@@ -180,6 +182,7 @@ export function parseSectionTarget(detail: unknown): SectionTarget | null {
 	if (headerId) target.headerId = headerId
 	const section = record(fields.section)
 	if (section) target.section = section
+	if (typeof fields.bullet === 'number' && Number.isInteger(fields.bullet) && fields.bullet >= 0) target.bullet = fields.bullet
 	return target.headerId !== undefined || target.section !== undefined ? target : null
 }
 

@@ -339,6 +339,15 @@ describe('ISC-243: the controls work inside a passage', () => {
 		service.destroy()
 	})
 
+	test('Loop goes back to the start of even a very short sentence', async () => {
+		const { service, io, started } = await reading('flow', docOf([['Hi.', 'World again.']]))
+		service.setLoop(true)
+		void service.play()
+		await until(() => started.length >= 3)
+		expect(io.audios[0].log.filter(entry => entry === 'seek 0.00').length).toBeGreaterThanOrEqual(2)
+		service.destroy()
+	})
+
 	test('Loop says the same sentence again', async () => {
 		const { service, io, started } = await playing()
 		service.setLoop(true)

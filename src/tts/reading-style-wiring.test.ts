@@ -65,6 +65,8 @@ describe('ISC-245: remotes set and see the style', () => {
 	})
 
 	test('closing the prompter while it reads tells the remotes the reading is over', () => {
-		expect(app).toContain("if (ttsPlaybackState !== 'idle') plugin?.broadcastState({ readAloudState: 'idle', readAloudPhase: null })")
+		expect(app).toContain("if (wasReading) plugin?.broadcastState({ readAloudState: 'idle', readAloudPhase: null })")
+		// Its own reading, not the floating window's that this view mirrors
+		expect(app).toContain("const wasReading = ttsService.getState().playbackState !== 'idle'")
 	})
 })
