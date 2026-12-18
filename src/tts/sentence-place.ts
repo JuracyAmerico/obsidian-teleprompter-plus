@@ -87,6 +87,53 @@ export function spanOf(pieces: string[], place: SentencePlace): TextSpan | null 
 	return null
 }
 
+/** Above this many comparisons a rewrite is matched by its order alone. */
+const MATCH_LIMIT = 4_000_000
+
+/**
+ * The note was saved while it was being read (ISC-250): for each sentence of the reading, the sentence
+ * of the new page that stands in its place. The same words match first; a reworded sentence takes the
+ * place between its neighbours, and a deleted one the nearest line before it. Empty when the new page
+ * has no sentences.
+ */
+export function followSentences(spoken: string[], page: string[]): number[] {
+	if (!page.length) return []
+	const a = spoken.map(lettersOf)
+	const b = page.map(lettersOf)
+	const match: number[] = a.map(() => -1)
+	let head = 0
+	while (head < a.length && head < b.length && a[head] === b[head]) { match[head] = head; head++ }
+	let tail = 0
+	while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) {
+		match[a.length - 1 - tail] = b.length - 1 - tail
+		tail++
+	}
+	const rows = a.length - tail - head
+	const cols = b.length - tail - head
+	if (rows * cols <= MATCH_LIMIT) {
+		// Longest run of sentences in common between the two edited middles
+		const best = Array.from({ length: rows + 1 }, () => new Uint32Array(cols + 1))
+		for (let i = rows - 1; i >= 0; i--) {
+			for (let j = cols - 1; j >= 0; j--) {
+				best[i][j] = a[head + i] === b[head + j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1])
+			}
+		}
+		for (let i = 0, j = 0; i < rows && j < cols;) {
+			if (a[head + i] === b[head + j]) { match[head + i] = head + j; i++; j++ }
+			else if (best[i + 1][j] >= best[i][j + 1]) i++
+			else j++
+		}
+	}
+	let next = b.length
+	const limit = match.map(() => 0)
+	for (let i = match.length - 1; i >= 0; i--) { limit[i] = next; if (match[i] >= 0) next = match[i] }
+	let previous = -1
+	return match.map((found, i) => {
+		previous = found >= 0 ? found : Math.max(0, Math.min(previous + 1, limit[i] - 1))
+		return previous
+	})
+}
+
 const CUE = '.tp-stage-cue'
 
 function textNodes(root: HTMLElement, from?: HTMLElement): Text[] {

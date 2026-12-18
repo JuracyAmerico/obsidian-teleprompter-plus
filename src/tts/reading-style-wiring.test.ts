@@ -48,7 +48,7 @@ describe('ISC-244: the style is chosen in four places and they agree', () => {
 
 describe('ISC-239: the script keeps a delivery cue only for a voice that performs it', () => {
 	test('headings never carry one, text does when the voice and the word allow it', () => {
-		expect(app).toContain('performsDeliveryCues(ttsService.getState().engineName, settings.elevenLabsModelId)')
+		expect(app).toContain('performsDeliveryCues(engineName, settings.elevenLabsModelId)')
 		expect(app).toContain('const text = spokenTextOf(el, performs)')
 		expect(app).toContain('currentHeading = spokenTextOf(el)\n')
 	})

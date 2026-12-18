@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { lettersOf, placeSentences, spanOf } from './sentence-place'
+import { followSentences, lettersOf, placeSentences, spanOf } from './sentence-place'
 
 /** The text a place covers, with the pieces joined as the reader sees them. */
 function covered(pieces: string[], place: { at: number; length: number } | null): string | null {
@@ -66,5 +66,51 @@ describe('ISC-248: read aloud lights up the sentence, not the paragraph', () => 
 		expect(app).toContain("el.classList.toggle('tp-tts-sentence-painted', range !== null && paintRange(range))")
 		expect(app).toContain('(ttsActiveRange ?? activeEl).getBoundingClientRect()')
 		expect(app).toContain(':global(::highlight(tp-read-aloud))')
+	})
+})
+
+describe('ISC-250: the highlight survives a render, and shows in the main window while a script floats', () => {
+	test('the same words keep their places, past an edit above or below', () => {
+		expect(followSentences(['A.', 'B.', 'C.'], ['A.', 'B.', 'C.'])).toEqual([0, 1, 2])
+		expect(followSentences(['A.', 'B.', 'C.'], ['New.', 'A.', 'B.', 'C.'])).toEqual([1, 2, 3])
+		expect(followSentences(['A.', 'B.', 'C.'], ['A.', 'B.', 'C.', 'New.'])).toEqual([0, 1, 2])
+		expect(followSentences(['A.', 'B.', 'C.', 'D.'], ['A.', 'x.', 'B.', 'y.', 'C.', 'D.'])).toEqual([0, 2, 4, 5])
+	})
+
+	test('a reworded sentence takes the place between its neighbours', () => {
+		expect(followSentences(['A.', 'Old words.', 'C.'], ['A.', 'New words.', 'C.'])).toEqual([0, 1, 2])
+	})
+
+	test('a deleted sentence falls on the line before it, never past the end', () => {
+		expect(followSentences(['A.', 'Gone.', 'C.'], ['A.', 'C.'])).toEqual([0, 0, 1])
+		expect(followSentences(['Gone.', 'B.'], ['B.'])).toEqual([0, 0])
+		expect(followSentences(['A.', 'Gone.', 'Gone too.'], ['A.'])).toEqual([0, 0, 0])
+		expect(followSentences(['A.'], [])).toEqual([])
+	})
+
+	test('bold or punctuation changed is the same sentence; a sentence said twice stays in order', () => {
+		expect(followSentences(['Yes, really.', 'No.'], ['First.', 'Yes really!', 'No.'])).toEqual([1, 2])
+		expect(followSentences(['Yes.', 'No.', 'Yes.'], ['Yes.', 'New.', 'No.', 'Yes.'])).toEqual([0, 2, 3])
+	})
+
+	test('a render during a reading finds the sentences again, after the embedded notes', () => {
+		const app = readFileSync(new URL('../TeleprompterApp.svelte', import.meta.url), 'utf8')
+		const after = app.slice(app.indexOf('processEmbeddedNotes(sourcePath, new Set([sourcePath]))).then('))
+		expect(after.slice(0, 160)).toContain('refindTTSSentences()')
+		const body = app.slice(app.indexOf('function refindTTSSentences()'), app.indexOf('function refindTTSSentences()') + 1000)
+		expect(body).toContain('if (!ownsTTS()) { mirrorTTSHighlight(); return }')
+		expect(body).toContain("playbackState === 'idle') return")
+		expect(body).toContain('ttsSpokenPath !== currentSourcePath()) return')
+		expect(body).toContain('highlightTTSSentence(ttsCurrentSentence)')
+		expect(body).not.toContain('setDocument')
+	})
+
+	test('the main window lights the sentence the floating view reads, and nothing when they differ', () => {
+		const app = readFileSync(new URL('../TeleprompterApp.svelte', import.meta.url), 'utf8')
+		expect(app).toContain('data.ttsCurrentSentence !== undefined) mirrorTTSHighlight()')
+		const body = app.slice(app.indexOf('function mirrorTTSHighlight()'), app.indexOf('function highlightTTSSentence('))
+		expect(body).toContain('if (!contentArea || ownsTTS()) return')
+		expect(body).toContain('plugin.floatingSession.notePath !== currentSourcePath()')
+		expect(body).toContain('if (ttsSpokenSentences.length === ttsTotalSentences) highlightTTSSentence(ttsCurrentSentence)\n    else clearTTSHighlight()')
 	})
 })

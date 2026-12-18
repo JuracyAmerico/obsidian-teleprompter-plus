@@ -75,7 +75,7 @@
   import { pauseCueMs, endsSentence } from './tts/pauses'
   import { isDeliveryCue, isOnlyCues, parseDeliveryWords, performsDeliveryCues } from './parser/delivery-cues'
   import { READING_STYLES, READING_STYLE_LABELS } from './tts/reading-style'
-  import { clearPaint, paintRange, placesIn, rangeOf, type SentencePlace } from './tts/sentence-place'
+  import { clearPaint, followSentences, paintRange, placesIn, rangeOf, type SentencePlace } from './tts/sentence-place'
   import type { ReadingPhase, ReadingStyle } from './tts/reading-style'
   import { SpeechClock, computePaceState, formatClock, resolveTarget, type ClockSnapshot, type PaceStatus, type TargetSource } from './timing/speech-timer'
   import { removeYAMLFrontmatter, createHeadingLineMapper, type HeadingLineMapper } from './parser/heading-source-map'
@@ -1023,6 +1023,9 @@
   /** Where each sentence sits in its element; null lights up the whole element (ISC-248). */
   let ttsSentencePlaces: Array<SentencePlace | null> = []
   let ttsActiveRange: Range | null = null
+  // What is being read, and from which note: a save during the reading renders the page again (ISC-250)
+  let ttsSpokenSentences: string[] = []
+  let ttsSpokenPath: string | null = null
   let ttsRate = $state(1.0)
   let showTTSControls = $state(false)
   let ttsInitialized = $state(false)
@@ -1685,7 +1688,10 @@
 
           // Process embedded notes asynchronously (load their content)
           renderCalloutIcons()
-          void Promise.resolve(processEmbeddedNotes(sourcePath, new Set([sourcePath]))).then(renderCalloutIcons)
+          void Promise.resolve(processEmbeddedNotes(sourcePath, new Set([sourcePath]))).then(() => {
+            renderCalloutIcons()
+            refindTTSSentences()
+          })
         })
       })
     } catch (err) {
@@ -3547,11 +3553,9 @@
     return copy.textContent?.trim() || ''
   }
 
-  function prepareTTSDocument(): void {
-    if (!ttsService || !contentArea) return
-
-    ttsService.setLanguage(scriptReadAloudLanguage())
-    ttsService.setPronunciations(settings.ttsPronunciations)
+  /** The page as sentences to speak, each with the block it was read from. Changes nothing. */
+  function readTTSDocument(area: HTMLElement, engineName: string): { doc: TTSDocument; owners: HTMLElement[] } {
+    const owners: HTMLElement[] = []
 
     const sections: TTSSection[] = []
     const allSentences: string[] = []
@@ -3559,11 +3563,10 @@
     // [pause] cues, as silence before the sentence that follows them (2026-12-09)
     const pauseBeforeMs: number[] = []
     let pendingPauseMs = 0
-    ttsSentenceElements = []
     // A sentence broken over several prompter lines is spoken as one: the unfinished part waits here
     let carry: { text: string; el: HTMLElement } | null = null
     const deliveryWords = parseDeliveryWords(settings.ttsDeliveryWords)
-    const voicePerforms = performsDeliveryCues(ttsService.getState().engineName, settings.elevenLabsModelId)
+    const voicePerforms = performsDeliveryCues(engineName, settings.elevenLabsModelId)
     const performs = (cue: string) => voicePerforms && isDeliveryCue(cue, deliveryWords)
     const pushSentence = (sentence: string, owner: HTMLElement) => {
       // A cue left with no words after it has nothing to colour
@@ -3572,7 +3575,7 @@
       pendingPauseMs = 0
       allSentences.push(sentence)
       sectionMap.push(Math.max(0, sections.length))
-      ttsSentenceElements.push(owner)
+      owners.push(owner)
       currentSectionSentences.push(sentence)
     }
     // Hands back the unfinished sentence and clears it. A function, so TypeScript does not narrow carry to null
@@ -3589,7 +3592,7 @@
     let sectionIndex = 0
 
     // Walk all block-level children of the content area
-    const blocks = contentArea.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, table')
+    const blocks = area.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, table')
 
     for (const block of blocks) {
       const el = block as HTMLElement
@@ -3612,7 +3615,7 @@
         if (currentHeading && settings.ttsReadHeadings !== false) {
           allSentences.push(currentHeading + '.')
           sectionMap.push(sectionIndex)
-          ttsSentenceElements.push(el)
+          owners.push(el)
           currentSectionSentences.push(currentHeading + '.')
         }
         continue
@@ -3631,7 +3634,7 @@
           const headerIntro = `Table with columns: ${headers.filter(h => h).join(', ')}.`
           allSentences.push(headerIntro)
           sectionMap.push(Math.max(0, sections.length))
-          ttsSentenceElements.push(rows[0] as HTMLElement)
+          owners.push(rows[0] as HTMLElement)
           currentSectionSentences.push(headerIntro)
         }
 
@@ -3651,7 +3654,7 @@
             const rowSentence = parts.join('. ') + '.'
             allSentences.push(rowSentence)
             sectionMap.push(Math.max(0, sections.length))
-            ttsSentenceElements.push(rows[r] as HTMLElement)
+            owners.push(rows[r] as HTMLElement)
             currentSectionSentences.push(rowSentence)
           }
         }
@@ -3699,12 +3702,41 @@
       sections.push({ heading: currentHeading, headingId: currentHeadingId, sentences: currentSectionSentences })
     }
 
-    pendingPauseMs = 0
+    return { doc: { sections, allSentences, sectionMap, pauseBeforeMs }, owners }
+  }
+
+  function prepareTTSDocument(): void {
+    if (!ttsService || !contentArea) return
+
+    ttsService.setLanguage(scriptReadAloudLanguage())
+    ttsService.setPronunciations(settings.ttsPronunciations)
+
+    const { doc, owners } = readTTSDocument(contentArea, ttsService.getState().engineName)
+    const { allSentences } = doc
+    ttsSentenceElements = owners
     ttsSentencePlaces = placesIn(contentArea, allSentences, ttsSentenceElements)
-    const doc: TTSDocument = { sections, allSentences, sectionMap, pauseBeforeMs }
+    ttsSpokenSentences = allSentences
+    ttsSpokenPath = currentSourcePath()
     debugLog('[TTS] Sentences to speak', allSentences)
     ttsService.setDocument(doc)
     ttsTotalSentences = allSentences.length
+  }
+
+  /**
+   * The note was saved while it was being read: the page was rendered again, so every block the
+   * reading knew is gone, and with it the highlight and the scroll (Américo, 2026-12-18, ISC-250).
+   * The reading goes on with the words it started with; only their places are found again.
+   */
+  function refindTTSSentences(): void {
+    if (!ownsTTS()) { mirrorTTSHighlight(); return }
+    if (!ttsService || !contentArea || ttsService.getState().playbackState === 'idle') return
+    if (!ttsSpokenSentences.length || ttsSpokenPath !== currentSourcePath()) return
+    const { doc, owners } = readTTSDocument(contentArea, ttsService.getState().engineName)
+    const at = followSentences(ttsSpokenSentences, doc.allSentences)
+    if (!at.length) return
+    ttsSentenceElements = at.map(i => owners[i])
+    ttsSentencePlaces = placesIn(contentArea, ttsSpokenSentences, ttsSentenceElements)
+    highlightTTSSentence(ttsCurrentSentence)
   }
 
   /**
@@ -3828,6 +3860,30 @@
     // While a script floats this view never started its own engine, so the panel had no voice list to
     // choose from. initTTS is idempotent: opening the panel loads the voices (list item #7, ISC-154).
     if (showTTSControls) void initTTS()
+  }
+
+  /**
+   * While a script floats, the floating view reads and this one shows the same page: its highlight
+   * lives in that window, so without this the main window scrolled along with nothing lit (Américo,
+   * 2026-12-18, ISC-250). The same note gives the same sentences; if the counts differ, nothing is lit
+   * rather than the wrong line.
+   */
+  function mirrorTTSHighlight(): void {
+    if (!contentArea || ownsTTS()) return
+    if (ttsPlaybackState === 'idle' || plugin.floatingSession.notePath !== currentSourcePath()) {
+      clearTTSHighlight()
+      ttsSentenceElements = []
+      return
+    }
+    if (ttsSpokenSentences.length !== ttsTotalSentences || !ttsSentenceElements[ttsCurrentSentence]?.isConnected) {
+      const { doc, owners } = readTTSDocument(contentArea, ttsService?.getState().engineName ?? '')
+      ttsSpokenSentences = doc.allSentences
+      ttsSpokenPath = currentSourcePath()
+      ttsSentenceElements = owners
+      ttsSentencePlaces = placesIn(contentArea, doc.allSentences, owners)
+    }
+    if (ttsSpokenSentences.length === ttsTotalSentences) highlightTTSSentence(ttsCurrentSentence)
+    else clearTTSHighlight()
   }
 
   function highlightTTSSentence(index: number): void {
@@ -5692,6 +5748,8 @@
           ttsService?.setReadingStyle(data.ttsStyle)
         }
         if (data.ttsPhase !== undefined) ttsPhase = data.ttsPhase
+        // The floating view reads; this one lights the same sentence (ISC-250)
+        if (data.ttsPlaybackState !== undefined || data.ttsCurrentSentence !== undefined) mirrorTTSHighlight()
         // The reading view failed (or reads again): its badge shows it, and the main window says it
         if (data.ttsError !== undefined) {
           ttsError = data.ttsError
