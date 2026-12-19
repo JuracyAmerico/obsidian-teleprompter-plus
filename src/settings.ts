@@ -9,6 +9,7 @@ import { resolveControlIcon, type IconStyle } from './icon-vocabulary'
 import { CONTROL_ICONS } from './action-icons'
 import { redactSecrets } from './settings-secrets'
 import { describeNetworkChanges, pickImportableSettings, readImportedProfile, type ImportedProfile } from './settings-import'
+import { PRACTICE_WORDS_FILE } from './voice/practice-words'
 import { VOICE_TRACE_FILE, VOICE_TRACE_MAX_BYTES } from './voice/trace-file'
 import { showsMobileInterface } from './platform/device'
 import { DESKTOP_ONLY_ENGINES, DESKTOP_ONLY_SETTINGS_TABS, PHONE_OPTIONAL_CONTROLS, forPhone } from './platform/mobile-surface'
@@ -166,6 +167,10 @@ export interface TeleprompterSettings {
 	// Diagnostics, off by default: writes the script and everything heard to voice-trace.jsonl
 	// (capped, src/voice/trace-file.ts). Never taken from an imported file or profile.
 	voiceTrace: boolean
+	// Off by default: counts the script words heard as another word, kept in practice-words.json.
+	// Never taken from an imported file or profile.
+	practiceWords: boolean
+	voiceCorrections: string // "pablo = tableau", one a line: what is heard for a script word
 	// Transparency settings
 	backgroundOpacity: number // 0-100 (0 = fully transparent, 100 = opaque)
 	enableBackgroundTransparency: boolean
@@ -343,6 +348,8 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
 	showTimeOverlay: true,
 	sectionStopMode: 'targeted', // Pause at the end of a section only when it has a {1:30} target
 	voiceTrace: false,
+	practiceWords: false,
+	voiceCorrections: '',
 	// Transparency settings
 	backgroundOpacity: 100, // Fully opaque by default
 	enableBackgroundTransparency: false,
@@ -1823,6 +1830,26 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 						value: this.plugin.settings.voiceTrackingShowIndicator,
 						onChange: (value) => {
 							this.plugin.settings.voiceTrackingShowIndicator = value as boolean
+							void this.plugin.saveSettings()
+						}
+					},
+					{
+						name: 'Word corrections',
+						desc: 'One a line, as: pablo = tableau. For a word the microphone keeps writing as another one. Voice tracking then accepts both.',
+						type: 'textarea',
+						value: this.plugin.settings.voiceCorrections,
+						onChange: (value) => {
+							this.plugin.settings.voiceCorrections = value as string
+							void this.plugin.saveSettings()
+						}
+					},
+					{
+						name: 'Collect words to practise',
+						desc: `While voice tracking listens, count the script words it hears as another word. See them with the command "Show words to practise". Only those words, what was heard instead, and their sentences are kept, in ${PRACTICE_WORDS_FILE} in this plugin's folder.`,
+						type: 'toggle',
+						value: this.plugin.settings.practiceWords,
+						onChange: (value) => {
+							this.plugin.settings.practiceWords = value as boolean
 							void this.plugin.saveSettings()
 						}
 					},

@@ -121,6 +121,7 @@ export type Intent =
 	| { kind: 'startTTS' }
 	| { kind: 'stopTTS' }
 	| { kind: 'readFromSection'; target: SectionTarget }
+	| { kind: 'hearSentence'; sentence: string }
 	| { kind: 'stepTTSSentence'; direction: Direction }
 	| { kind: 'repeatTTSSentence' }
 	| { kind: 'toggleTTSLoop' }
@@ -437,6 +438,10 @@ const COMMAND_TABLE = {
 	'teleprompter:tts-from-section': script(detail => {
 		const target = parseSectionTarget(detail)
 		return target ? { kind: 'readFromSection', target } : null
+	}),
+	'teleprompter:tts-sentence': script(detail => {
+		const sentence = nonEmptyString(record(detail)?.sentence)
+		return sentence ? { kind: 'hearSentence', sentence } : null
 	}),
 	'teleprompter:tts-next-sentence': fixed({ kind: 'stepTTSSentence', direction: 1 }),
 	'teleprompter:tts-prev-sentence': fixed({ kind: 'stepTTSSentence', direction: -1 }),

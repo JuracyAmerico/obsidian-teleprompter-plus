@@ -22,6 +22,9 @@ import { megabytesToBytes, sharedSpeechAudioStore } from './tts/speech-audio-sto
 import { TakeStore } from './take-store'
 import { TAKE_LOG_FILE, type TakeLogEntry } from './take-log'
 import { RecentTakesModal } from './takes-modal'
+import { PracticeWordStore } from './practice-word-store'
+import { PracticeWordsModal } from './practice-words-modal'
+import { addHeardWords, PRACTICE_WORDS_FILE, type HeardWord } from './voice/practice-words'
 import { isSectionStopMode, type TakeResult } from './takes'
 import './styles.css'
 
@@ -42,6 +45,7 @@ export default class TeleprompterPlusPlugin extends Plugin {
 	readonly floatingSession = new FloatingSession()
 	private obsService: OBSService | null = null
 	private takeStore: TakeStore | null = null
+	private practiceWordStore: PracticeWordStore | null = null
 	/** The note the teleprompter last loaded: "Show recent takes" lists this note's takes. */
 	promptedNotePath: string | null = null
 
@@ -162,6 +166,8 @@ export default class TeleprompterPlusPlugin extends Plugin {
 			if (renamePosition(this.settings.notePositions, oldPath, file.path)) void this.saveSettings()
 			// Takes follow their note too
 			if (this.promptedNotePath === oldPath) this.promptedNotePath = file.path
+			void this.practiceWords().update(words => words.map(entry => entry.notePath === oldPath ? { ...entry, notePath: file.path } : entry))
+				.catch(error => console.error('[Practice] Rename failed:', error))
 			void this.takes().renameNote(oldPath, file.path).catch(error => console.error('[Takes] Rename failed:', error))
 		}))
 		this.registerEvent(this.app.vault.on('delete', (file) => {
@@ -623,6 +629,14 @@ export default class TeleprompterPlusPlugin extends Plugin {
 			name: 'Show recent takes',
 			callback: () => {
 				void this.showRecentTakes()
+			},
+		})
+
+		this.addCommand({
+			id: 'show-practice-words',
+			name: 'Show words to practise',
+			callback: () => {
+				void this.showPracticeWords()
 			},
 		})
 
@@ -1629,6 +1643,8 @@ Use this address to connect from external devices.`
 		if (typeof s.ttsDeliveryWords !== 'string') s.ttsDeliveryWords = d.ttsDeliveryWords
 		s.hideCallouts = s.hideCallouts === true
 		s.voiceTrace = s.voiceTrace === true
+		s.practiceWords = s.practiceWords === true
+		if (typeof s.voiceCorrections !== 'string') s.voiceCorrections = d.voiceCorrections
 
 		// Validate numeric ranges
 		s.wsPort = this.clamp(s.wsPort, 1024, 65535)
@@ -1689,6 +1705,29 @@ Use this address to connect from external devices.`
 			this.takeStore = new TakeStore(this.app.vault.adapter, `${dir}/${TAKE_LOG_FILE}`)
 		}
 		return this.takeStore
+	}
+
+	/** The words to practise, in this plugin's own folder. */
+	private practiceWords(): PracticeWordStore {
+		if (!this.practiceWordStore) {
+			const dir = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`
+			this.practiceWordStore = new PracticeWordStore(this.app.vault.adapter, `${dir}/${PRACTICE_WORDS_FILE}`)
+		}
+		return this.practiceWordStore
+	}
+
+	/** Count the script words of one utterance. A failure is logged and never interrupts the rehearsal. */
+	recordHeardWords(notePath: string, heard: readonly (HeardWord & { sentence: string })[], rehearsal: string): void {
+		if (heard.length === 0) return
+		void this.practiceWords().update(words => addHeardWords(words, heard, rehearsal, notePath))
+			.catch(error => console.error('[Practice] Could not save the words:', error))
+	}
+
+	async showPracticeWords(): Promise<void> {
+		const open = this.app.workspace.getLeavesOfType(VIEW_TYPE_TELEPROMPTER).length > 0
+		new PracticeWordsModal(this.app, await this.practiceWords().load(), this.settings.practiceWords, open ? this.promptedNotePath : null, sentence => {
+			window.dispatchEvent(new CustomEvent('teleprompter:tts-sentence', { detail: { sentence } }))
+		}).open()
 	}
 
 	/** Keep one whole take of a note. A failure is logged and never interrupts the rehearsal. */

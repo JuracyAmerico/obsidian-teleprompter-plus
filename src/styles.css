@@ -1348,6 +1348,11 @@
   font-weight: var(--font-semibold);
 }
 
+.teleprompter-practice-sentence {
+  margin-top: 0.25em;
+  color: var(--text-normal);
+}
+
 .teleprompter-takes-empty {
   color: var(--text-muted);
 }

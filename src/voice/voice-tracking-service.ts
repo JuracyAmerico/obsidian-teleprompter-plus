@@ -893,7 +893,8 @@ export class VoiceTrackingService {
     // Build speech matcher config from service config
     const matcherConfig: SpeechMatcherConfig = {
       windowSize: this.config.windowSize ?? 6,
-      confidenceThreshold: this.config.confidenceThreshold ?? 0.20
+      confidenceThreshold: this.config.confidenceThreshold ?? 0.20,
+      corrections: this.config.corrections
     }
 
     // Manual-scroll snap: the reader scrolled to reposition, so trust where they parked the page.
@@ -959,7 +960,7 @@ export class VoiceTrackingService {
         const heardStart = findGlobalPosition(text, this.wordTokens, matcherConfig, hintPosition, this.GLOBAL_SEARCH_RADIUS)
         if (heardStart < 0) return -1
         const heardWords = tokenize(text).filter(t => t.type === 'TOKEN').length
-        const end = alignHeardEnd(text, this.wordTokens, heardStart + heardWords - 1)
+        const end = alignHeardEnd(text, this.wordTokens, heardStart + heardWords - 1, matcherConfig.corrections)
         return end && isConfidentMatch(end.confidence, matcherConfig) ? end.matchedWordIndex : -1
       }
       const found = useNearby ? nearby : heardEnd()

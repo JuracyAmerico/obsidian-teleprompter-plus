@@ -42,6 +42,7 @@ import { runBench, type BenchReport, type NoteLookup } from '../src/voice/bench/
 import { overallMetrics, percentile, type SessionMetrics } from '../src/voice/bench/metrics'
 import { contentMatchingSize } from '../src/voice/bench/script-words'
 import { readTraceSessions, type TraceSession } from '../src/voice/bench/trace'
+import { parseCorrections } from '../src/voice/corrections'
 import type { VoiceTrackingConfig } from '../src/voice/types'
 
 // The voice modules import Obsidian runtime values the replay never uses.
@@ -123,6 +124,7 @@ function matcherConfig(settingsPath: string): { config: Partial<VoiceTrackingCon
 			scrollPosition: n('voiceTrackingScrollPosition', 20),
 			highlightLead: n('voiceTrackingHighlightLead', 0),
 			showWordHighlight: false,
+			corrections: parseCorrections(typeof saved.voiceCorrections === 'string' ? saved.voiceCorrections : ''),
 		},
 		languageSetting: typeof saved.voiceTrackingLanguage === 'string' ? saved.voiceTrackingLanguage : 'auto',
 	}

@@ -171,6 +171,7 @@ const EXPECTED: Record<CommandEvent, { detail?: unknown; intent: Intent }> = {
 		detail: { headerId: 'header-1', section: { line: 4, text: 'Opening', occurrence: 0 } },
 		intent: { kind: 'readFromSection', target: { headerId: 'header-1', section: { line: 4, text: 'Opening', occurrence: 0 } } },
 	},
+	'teleprompter:tts-sentence': { detail: { sentence: 'Hello there.' }, intent: { kind: 'hearSentence', sentence: 'Hello there.' } },
 	'teleprompter:tts-next-sentence': { intent: { kind: 'stepTTSSentence', direction: 1 } },
 	'teleprompter:tts-prev-sentence': { intent: { kind: 'stepTTSSentence', direction: -1 } },
 	'teleprompter:tts-repeat': { intent: { kind: 'repeatTTSSentence' } },
@@ -208,6 +209,7 @@ const MALFORMED: Partial<Record<CommandEvent, unknown[]>> = {
 	'teleprompter:set-font-family': [undefined, {}, { family: null }],
 	'teleprompter:open-file': [undefined, {}, { path: '' }, { path: 'data.json' }, { path: 'plugins/teleprompter-plus/data.json' }, { path: 'photo.png' }],
 	'teleprompter:tts-from-section': [undefined, {}, { headerId: '' }],
+	'teleprompter:tts-sentence': [undefined, {}, { sentence: '' }, { sentence: 3 }],
 	'teleprompter:tts-style': [undefined, {}, { style: 'fast' }],
 	'teleprompter:load-speaker-notes': [undefined, {}, { content: '' }, { content: 42 }],
 }
@@ -242,7 +244,7 @@ const LISTENED_BEFORE = [
 	'progress-indicator-bar', 'progress-indicator-scrollbar', 'progress-indicator-none', 'toggle-auto-pause',
 	'enable-auto-pause', 'disable-auto-pause', 'toggle-double-click-edit', 'enable-double-click-edit',
 	'disable-double-click-edit', 'cycle-alignment', 'voice-start', 'voice-stop', 'voice-toggle', 'get-voice-status',
-	'tts-toggle', 'tts-stop', 'tts-from-section', 'tts-next-sentence', 'tts-prev-sentence', 'tts-repeat',
+	'tts-toggle', 'tts-stop', 'tts-from-section', 'tts-sentence', 'tts-next-sentence', 'tts-prev-sentence', 'tts-repeat',
 	'tts-loop-toggle', 'tts-style', 'tts-speed-up', 'tts-speed-down', 'countdown-increase', 'countdown-decrease', 'set-countdown',
 	'start-countdown', 'load-speaker-notes', 'toggleTTS', 'startTTS', 'stopTTS',
 ].map(name => `teleprompter:${name}`)

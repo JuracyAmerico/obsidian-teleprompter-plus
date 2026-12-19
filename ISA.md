@@ -4,10 +4,10 @@ slug: teleprompter-plus
 project: Teleprompter Plus
 effort: E3
 phase: climbing
-progress: 236/246
+progress: 248/258
 mode: algorithm
 started: 2026-10-29
-updated: 2026-12-16
+updated: 2026-12-19
 ---
 
 ## Ideal State
@@ -370,6 +370,23 @@ Reference he approved: the 42 s Practice sample and the plan, vault `01-projects
 ### Bullets in Jump to Section (Américo, 2026-12-16: "is there a way for me to see the bullet points to jump beteewn them if I wanna?" and "off course that I can expand it and close as I whish ok")
 
 - [x] ISC-249 (2026-12-16: tests; live, eight bullets in five sections opened one section at a time and all at once, "Demos and proofs of concept" landed at the eyeline like a heading, right-click read "Server on Linux" aloud): each section with bullets has a list button that shows or hides its top-level bullets, and one button in the panel header does all of them. They are closed until asked for, in each note, named by their bold opening words or else their first words. A click jumps to the bullet and a right-click reads from it, in the floating window too. Section numbers on the phone, the Stream Deck and in takes do not change.
+- [x] ISC-250 (2026-12-18: tests; live with the script floating, seven readings two seconds apart over four sentences: both windows lit the same sentence, main window viewed in a capture): while a script floats, the main window lights the sentence the floating view reads; if the two pages split into different sentence counts, nothing is lit rather than a wrong line. A page rendered again during a reading finds its sentences again (tests only, not yet seen live).
+
+### Words to practise and word corrections (Américo, 2026-12-19: "ok go ahead ewith the plan")
+
+Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-04-45-plan-ideas-from-electron-teleprompter.md` and the list made by hand from his recordings, `2026-12-19-04-50-words-to-practise-from-rehearsals.md`. ERR-20261219-094731-6f82.
+
+- [x] ISC-251 (2026-12-19: tests; replay of 43 recorded sessions gives the hand-made list): a word counts as misheard only when the two script words before it and the one after it were heard as written; at any other difference nothing is counted.
+- [x] ISC-252 (2026-12-19: tests; 627 utterances in the replay, the same count as the hand-made script): an utterance is counted once, in its last version, whether the recognizer sends a final or starts a new text.
+- [x] ISC-253 (2026-12-19: tests): the list holds words the twenty most missed, each in at least two of the last ten rehearsals that said them, so a word said right again leaves it.
+- [x] ISC-254 (2026-12-19: tests; live after install: false): "Collect words to practise" is off by default, and while it is off nothing is counted or written.
+- [x] ISC-255 (2026-12-19: tests; the live file read back): `practice-words.json` keeps only the word, what was written instead, counts per rehearsal, the script sentence and the note path.
+- [x] ISC-256 (2026-12-19: live: three sample words shown with heard word, count and sentence, capture viewed): the command "Show words to practise" lists each word with what was heard, how often, and its sentence.
+- [x] ISC-257 (2026-12-19: live, Practice style, ElevenLabs: Reading aloud 2/3, Your turn, paused at 3/3; a sentence of another note shows its note): Hear it reads that one sentence and stops; for a sentence not in the open script, the list names its note instead.
+- [x] ISC-258 (2026-12-19: tests): a correction line `pablo = tableau` lets the matcher take "pablo" as either word, so a script word "pablo" still matches.
+- [x] ISC-259 (2026-12-19: bench: 19,389 updates, every overall number identical to the baseline): with no corrections, the voice benchmark gives the same numbers as before the change.
+- [x] ISC-260 (2026-12-19: bench: off>5 4.54% to 4.51%, bad jumps 5 and 5, stalled 2.83 to 2.79 s/min): with the corrections `pablo = tableau` and `table = tableau`, the share of updates over 5 words off and the wrong jumps are no higher than before.
+- [x] ISC-261 (2026-12-19: tests): a mishearing listed as a correction is not counted as a word to practise.
 
 ## Anti-criteria
 
@@ -635,6 +652,18 @@ Reference he approved: the 42 s Practice sample and the plan, vault `01-projects
 | ISC-246 | bash | tp voice and the MCP tools against the live prompter | ok:true and the state matches | cd ~/Projects/tp-cli && bun test && tp voice |
 | ISC-247 | manual | the key on the deck shows the style and a press changes it | face follows, style changes | live run, evidence in the criterion |
 | ISC-249 | bun-test | labels, place in the section, show and hide, command carries the bullet, section list unchanged | 0 fail | bun test src/section-bullets.test.ts |
+| ISC-250 | bun-test | sentences followed through an edit; main window mirrors the floating reading | 0 fail | bun test src/tts/sentence-place.test.ts |
+| ISC-251 | bun-test | neighbours rule | 0 fail | bun test src/voice/practice-words.test.ts -t ISC-251 |
+| ISC-252 | bun-test | one count per utterance | 0 fail | bun test src/voice/practice-words.test.ts -t ISC-252 |
+| ISC-253 | bun-test | two of the last ten, order, leaving the list | 0 fail | bun test src/voice/practice-words.test.ts -t ISC-253 |
+| ISC-254 | bun-test | default off, nothing recorded | 0 fail | bun test src/practice-words-wiring.test.ts -t ISC-254 |
+| ISC-255 | bun-test | file shape | 0 fail | bun test src/voice/practice-words.test.ts -t ISC-255 |
+| ISC-256 | manual | the list on screen in the live plugin | word, heard, count and sentence shown | live capture, evidence in the criterion |
+| ISC-257 | manual | Hear it in the live plugin | one sentence read, then paused | live run, evidence in the criterion |
+| ISC-258 | bun-test | both readings accepted | 0 fail | bun test src/voice/corrections.test.ts |
+| ISC-259 | bench | bench:voice before and after | identical overall numbers | bun run bench:voice -- --json |
+| ISC-260 | bench | bench:voice with corrections | off>5 and bad jumps no higher | bun run bench:voice -- --json --settings <copy with corrections> |
+| ISC-261 | bun-test | corrected pair skipped | 0 fail | bun test src/voice/practice-words.test.ts -t ISC-261 |
 | ANTI-1 | bun-test | exit leaves the window clickable | pass | bun test src/floating/floating-window.test.ts -t "click-through" |
 | ANTI-2 | bash | no hidden-from-share promise | exit 1 | rg -q -i "hidden from screen" README.md |
 
@@ -710,6 +739,10 @@ Lane: inline
 Criteria: ISC-249
 Lane: inline
 
+### F18: Words to practise and word corrections
+Criteria: ISC-251, ISC-252, ISC-253, ISC-254, ISC-255, ISC-256, ISC-257, ISC-258, ISC-259, ISC-260, ISC-261
+Lane: inline
+
 ## Fog
 
 - A Pandoc line block (`| Name` lines in a cover letter) still shows its pipes on screen, seen 2026-11-05. Speech is clean. Not fixed: not asked.
@@ -717,6 +750,9 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-19 05:15: ISC-251 to ISC-261 ticked. ISC-253 gained a cap of twenty words after the replay listed 83. Collecting from a live microphone has not been run yet: it was 5 am, and the recorded sessions stood in for it.
+- 2026-12-19 04:55: ISC-251 to ISC-261 and F18 added. Prompted by: ERR-20261219-094731-6f82, Américo, "ok go ahead ewith the plan". Cause: self-contained feature, no defect (`no class`). Decision: plan ideas 1 and 2 first. The plan's idea of weighting rare words was measured and dropped: off>5 4.88% became 5.17 to 5.54% on the main set. Also removed from this file: an uncommitted second copy of the Practice and Flow section (ISC-236 to ISC-247, its rows, F16 and its Decision), unticked, while the committed copy is ticked.
+- 2026-12-18 09:40: ISC-250 added and ticked. Prompted by: ERR-20261218-144027-5d3a, Américo, "at this point here we lost the highligth feature", then "the highlight line can be on the t+ main screen and the detached window also please?" Cause: the highlight of ISC-248 lives in the window that reads; with a script floating, the main window mirrored scroll and counter only. First diagnosis (a save during the reading) was wrong: saves wait until the reading stops.
 - 2026-12-16 10:10: ISC-249 and F17 added. Prompted by: Américo, "is there a way for me to see the bullet points to jump beteewn them if I wanna?" and "off course that I can expand it and close as I whish ok" Cause: self-contained feature, no defect (`no class`). Decision: bullets are a list of their own beside the section list, found again on the page at each jump; the section command carries the bullet's place, so no new command. Rejected: adding bullets to the section list, which would shift every section number used by the remotes. Same commit, from the cross-vendor review of 22127f8: Loop on a sentence under 0.15 s goes back to its start (ISC-243), and closing a view that only mirrors the floating reading no longer reports idle (ISC-245). Criteria: ISC-249, ISC-243, ISC-245. Proof: bun test src/section-bullets.test.ts src/tts/passages.test.ts src/tts/reading-style-wiring.test.ts; not released, 0.13.0 needs his word.
 - 2026-12-16 10:05: ISC-237, ISC-240 and ISC-245 tightened. Prompted by: the read-only audit of 432ba31 (ERR-20261216-142107-d8c2), seven findings, five reproduced by tests that fail on 432ba31. Cause: the service changed `phase` without telling its listeners, and a parked clip could be armed to end again. Decision: the service emits whenever the phase differs from the last one told, a sentence already in its silence cannot end again, and Stop clears the phase. Rejected: an emit at each place that sets the phase, which the next new place would miss. Criteria: ISC-237, ISC-240, ISC-245. Proof: bun test src/tts/reading-style.test.ts src/tts/passages.test.ts src/tts/reading-style-wiring.test.ts.
 - 2026-12-16 09:50: ISC-248 added, ISC-236 to ISC-248 ticked. Prompted by: ERR-20261216-142107-d8c2, and Américo mid-build: "can t+ right a small block? word? phrase? sentese?" then "sentence-level highlighting suggestion sonds good for me boy". Cause: the highlight marked the element a sentence came from. Decision: match sentence to page on letters and digits, keep the place as a letter count so voice tracking's rewrapping cannot break it, and paint it with the browser's highlight registry, which changes nothing on the page. Word highlighting left out: only ElevenLabs gives word times. Two faults found by the live runs. (1) v4 reports a sentence's end up to half a second late, so a cut made from reported times let the next word start before the practice silence; cuts now move to the middle of the nearest silence in the decoded sound (snapToSilence), reported times only when there is none. (2) The read-aloud badge sat behind the docked toolbar since a0e8fb3, unseen; it is now in the reading area, as the voice badge already was (class search: the badge was the last overlay placed against the window rather than the reading area).

@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Flow: whole passages in one performance.** With ElevenLabs, sentences are recorded together, up to the next heading, `[pause]` or about 600 characters, so the voice carries its tone from one to the next. The highlight still follows each sentence. Practice and Flow play the same recording, so switching between them costs nothing more.
 - **Choose the style where you are.** Right-click the speaker button for Off, Practice and Flow, or use Settings, four Obsidian commands, or the remote (`read-aloud-style-off`, `read-aloud-style-practice`, `read-aloud-style-flow`, `cycle-read-aloud-style`). Off is the default and reads as before.
 - **ElevenLabs v4 and v4 Turbo.** They also perform delivery cues such as `[warm]` or `[thoughtful]` in English, Portuguese and French. Only known delivery words are sent; every other cue, such as `[STAR: Situation]`, stays silent. Add your own words in Settings → Text-to-speech → ElevenLabs → Delivery words.
+- **Words to practise.** Turn on "Collect words to practise" in the voice tracking settings, and the command "Show words to practise" lists the script words heard as something else in two or more rehearsals, with the sentence and a button to hear it. Off by default; kept only in the plugin's folder.
+- **Word corrections.** For a word the microphone keeps writing as another one, add a line such as `pablo = tableau` in the voice tracking settings. Voice tracking then accepts both.
 - **Bullets in Jump to Section.** The list button beside a section shows or hides its bullets, and the one at the top of the panel does all of them. Click a bullet to jump to it, right-click to read from it.
 
 ### Changed

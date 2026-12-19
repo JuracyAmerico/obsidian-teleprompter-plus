@@ -178,6 +178,21 @@ Takes are kept in `takes.json` in the plugin's own folder, up to 5,000 of them. 
 
 ---
 
+## Words to practise
+
+See which words of your script keep being heard as something else.
+
+1. Turn on Settings → Teleprompter Plus → Features → Voice tracking → **Collect words to practise**. It is off by default.
+2. Rehearse with voice tracking as usual.
+3. Run **Show words to practise** from the command palette. A word appears once it was misheard in two of its last ten rehearsals, and leaves when you keep saying it right.
+4. **Hear it** reads that one sentence aloud and stops.
+
+A word counts only when the words around it were heard as written. Still, the microphone can be wrong and not you. For a word it always gets wrong, add a line such as `pablo = tableau` under **Word corrections**, in the same settings: voice tracking then accepts both, and the word stops being counted.
+
+The list is kept in `practice-words.json` in the plugin's own folder: the missed words, what was heard instead, and the script sentence. The plugin sends it nowhere, but a vault sync carries it.
+
+---
+
 ## Phone remote
 
 Control the prompter from a phone or tablet on the same Wi-Fi.

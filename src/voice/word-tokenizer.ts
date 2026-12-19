@@ -113,3 +113,8 @@ export function cleanWord(word: string): string {
     .toLowerCase()
     .replace(/[^a-zà-ÿа-я0-9]/gi, '')
 }
+
+/** Case and accents never tell two words apart here: recognizers often drop accents ("voce" for "você"). */
+export function foldWord(word: string): string {
+  return word.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+}

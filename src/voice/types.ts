@@ -4,6 +4,8 @@
  * TypeScript interfaces for the voice tracking system.
  */
 
+import type { Corrections } from './corrections'
+
 /**
  * Represents a tokenized element from the script text.
  * Can be either a word (TOKEN) or a delimiter (whitespace, punctuation).
@@ -83,6 +85,9 @@ export interface VoiceTrackingConfig {
   /** Partials that only re-send or revise words already matched are matched at most this often (ms).
    *  A partial with a new word is always matched at once. */
   updateFrequencyMs?: number
+
+  /** Second readings of heard words, from the reader's list (./corrections). */
+  corrections?: Corrections
 
   // Read by nothing. The app still passes these from saved settings, so they stay until it stops.
   /** @deprecated Ignored. Capping each step made the place trail a reader; FORWARD_CAP and the pace governor own step size. */

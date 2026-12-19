@@ -7,7 +7,8 @@
  */
 
 import type { TextElement, MatchResult } from './types'
-import { tokenize, tokensToString } from './word-tokenizer'
+import { NO_CORRECTIONS, type Corrections } from './corrections'
+import { foldWord, tokenize, tokensToString } from './word-tokenizer'
 import { levenshteinDistance } from './levenshtein'
 
 /** Recognizers often drop accents ("voce" for "você"), and that must not read as a different word. */
@@ -22,6 +23,7 @@ function foldAccents(text: string): string {
 export interface SpeechMatcherConfig {
   windowSize: number           // Global re-sync window, and the floor of the local look-ahead (default: 6)
   confidenceThreshold: number  // Min confidence to accept match (default: 0.2)
+  corrections?: Corrections    // Second readings of heard words, from the reader's list
 }
 
 /** Default configuration - balanced preset */
@@ -59,18 +61,14 @@ const SHORT_WORD_LENGTH = 3
 const HEADING_SKIP_COST = 0.05
 
 /** One word compared with another: 0 identical, up to SAME_WORD_MAX_DISTANCE for an accent, 1 a different word. */
-function wordCost(heard: string, script: string): number {
-  if (heard === script) return 0
+function wordCost(heard: string, script: string, corrections: Corrections): number {
+  if (heard === script || corrections.get(heard)?.includes(script)) return 0
   const distance = levenshteinDistance(heard, script) / Math.max(heard.length, script.length)
   return distance <= SAME_WORD_MAX_DISTANCE ? distance : 1
 }
 
 function gapCost(word: string): number {
   return word.length <= SHORT_WORD_LENGTH ? 0.5 : 1
-}
-
-function matchKey(word: string): string {
-  return foldAccents(word.toLowerCase())
 }
 
 /**
@@ -80,11 +78,11 @@ function matchKey(word: string): string {
  * it always began at the current place, so every word between the place and the voice counted as
  * an edit, and a reader a few words ahead lost to a nearer, worse alignment.
  */
-function tailCostsEndingAt(tail: string[], reference: TextElement[], from: number, to: number): number[] {
+function tailCostsEndingAt(tail: string[], reference: TextElement[], from: number, to: number, corrections: Corrections): number[] {
   // Room for the tail (and a dropped word or two) to sit wholly before the first candidate
   const start = Math.max(0, from - tail.length - 2)
   const candidates = reference.slice(start, to + 1)
-  const script = candidates.map(t => matchKey(t.value))
+  const script = candidates.map(t => foldWord(t.value))
   // Unsaid before a heard word: a heading word costs next to nothing. Unsaid after the last heard word:
   // full price, heading or not, so the place never runs ahead of the voice over a heading.
   const passOver = candidates.map((t, j) => (t.heading ? HEADING_SKIP_COST : gapCost(script[j])))
@@ -98,7 +96,7 @@ function tailCostsEndingAt(tail: string[], reference: TextElement[], from: numbe
     said[0] = previous[0] + gapCost(heard)
     for (let j = 1; j <= script.length; j++) {
       said[j] = Math.min(
-        previous[j - 1] + wordCost(heard, script[j - 1]), // heard word is this script word
+        previous[j - 1] + wordCost(heard, script[j - 1], corrections), // heard word is this script word
         previous[j] + gapCost(heard),                     // heard word is not in the script
       )
       // script word j - 1 was not heard
@@ -134,11 +132,12 @@ export function computeSpeechRecognitionTokenIndex(
   recognized: string,
   reference: TextElement[],
   lastRecognizedTokenIndex: number,
-  windowSize: number = DEFAULT_MATCHER_CONFIG.windowSize
+  windowSize: number = DEFAULT_MATCHER_CONFIG.windowSize,
+  corrections: Corrections = NO_CORRECTIONS
 ): MatchResult | null {
   if (reference.length === 0) return null
   const place = Math.min(Math.max(0, lastRecognizedTokenIndex), reference.length - 1)
-  return bestTailAlignment(recognized, reference, place, place - LOCAL_LOOK_BEHIND, place + Math.max(windowSize, LOCAL_LOOK_AHEAD))
+  return bestTailAlignment(recognized, reference, place, place - LOCAL_LOOK_BEHIND, place + Math.max(windowSize, LOCAL_LOOK_AHEAD), corrections)
 }
 
 /** How far either side of an estimated end the heard words are re-aligned. A recognizer drops or adds a word or two. */
@@ -149,10 +148,10 @@ const END_ALIGN_RADIUS = 3
  * matching. A re-sync uses this to land on the last heard word, and to reject a match whose last words
  * do not actually line up with the script there (an off-script aside that happens to share letters).
  */
-export function alignHeardEnd(recognized: string, reference: TextElement[], approxEnd: number): MatchResult | null {
+export function alignHeardEnd(recognized: string, reference: TextElement[], approxEnd: number, corrections: Corrections = NO_CORRECTIONS): MatchResult | null {
   if (reference.length === 0) return null
   const place = Math.min(Math.max(0, approxEnd), reference.length - 1)
-  return bestTailAlignment(recognized, reference, place, place - END_ALIGN_RADIUS, place + END_ALIGN_RADIUS)
+  return bestTailAlignment(recognized, reference, place, place - END_ALIGN_RADIUS, place + END_ALIGN_RADIUS, corrections)
 }
 
 /**
@@ -178,16 +177,16 @@ export function isConfidentMatch(confidence: number, config: SpeechMatcherConfig
 }
 
 /** The cheapest place in [from, to] for the heard tail to end, nearer `place` winning ties. */
-function bestTailAlignment(recognized: string, reference: TextElement[], place: number, from: number, to: number): MatchResult | null {
+function bestTailAlignment(recognized: string, reference: TextElement[], place: number, from: number, to: number, corrections: Corrections): MatchResult | null {
   const tail = tokenize(recognized)
     .filter(element => element.type === 'TOKEN')
     .slice(-TAIL_WORDS)
-    .map(t => matchKey(t.value))
+    .map(t => foldWord(t.value))
   if (tail.length === 0) return null
 
   const first = Math.max(0, from)
   const last = Math.min(reference.length - 1, to)
-  const costs = tailCostsEndingAt(tail, reference, first, last)
+  const costs = tailCostsEndingAt(tail, reference, first, last, corrections)
 
   let best = 0
   let bestScore = Infinity
@@ -457,7 +456,8 @@ export function findNextPosition(
     recognized,
     reference,
     currentIndex,
-    config.windowSize
+    config.windowSize,
+    config.corrections
   )
 
   if (!result || !result.token) {

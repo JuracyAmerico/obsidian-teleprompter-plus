@@ -13,7 +13,7 @@ import { SECRET_SETTING_KEYS } from './settings-secrets'
  * Keys never taken from a file or profile: secrets, the profile list itself, and the voice trace,
  * which writes the script to disk and stays a choice made in the settings tab.
  */
-const NEVER_IMPORTED = new Set<string>([...SECRET_SETTING_KEYS, 'profiles', 'voiceTrace'])
+const NEVER_IMPORTED = new Set<string>([...SECRET_SETTING_KEYS, 'profiles', 'voiceTrace', 'practiceWords'])
 
 function jsonKind(value: unknown): string {
 	if (value === null) return 'null'
