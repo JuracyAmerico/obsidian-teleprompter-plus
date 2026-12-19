@@ -768,6 +768,7 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-19 06:10: no code change for ERR-20261219-103930-d411, Américo, "i notice that the highliter didn't work". Cause: "Highlight the current word" is off in his settings (off by default, and off before this day's install). He was told where the switch is; whether the highlight shows once it is on waits for his live run.
 - 2026-12-19 06:00: ISC-262 to ISC-268 and F19 added. Prompted by: ERR-20261219-094731-6f82, Américo, "ok go ahead ewith the plan", after he said "Prompter" and a command twenty times and Apple heard twenty. The script of that test held the word, so the recognizer had it as a hint; the feature gives the same hints. ISC-268 stays open for his live run.
 - 2026-12-19 05:40: ISC-251 to ISC-261 rebuilt after the read-only audit of b43b1e1 (eight defects). "Hear it" moved from the view into TTSService.playOnly, because the view's check was passed by Loop (the sentence repeated without end), by an edited sentence and by the clock. The utterance watcher moved to the plugin, because floating the script made one sitting two rehearsals. A damaged words file is kept aside before a new one is written.
 - 2026-12-19 05:15: ISC-251 to ISC-261 ticked. ISC-253 gained a cap of twenty words after the replay listed 83. Collecting from a live microphone has not been run yet: it was 5 am, and the recorded sessions stood in for it.
