@@ -70,7 +70,7 @@
   import { createRateMemory } from './tts/rate-memory'
   import { TTSService } from './tts'
   import { parseCorrections } from './voice/corrections'
-  import { heardInScript, UtteranceWatcher, wordsOf } from './voice/practice-words'
+  import { heardInScript, wordsOf } from './voice/practice-words'
   import type { TTSState, TTSPlaybackState, TTSVoice } from './tts'
   import { resolveCitations, loadBibliography } from './parser/citation-resolver'
   import { extractBibPath, extractTargetTime, splitSentences, stripRawLatexCommands, stripFencedDivs, stripBareUrls } from './parser/text-cleaner'
@@ -1017,9 +1017,6 @@
 
   // TTS (Text-to-Speech) state
   let ttsService: TTSService | null = null
-  /** "Hear it": the one sentence being read, after which the reading pauses. */
-  let hearOnly: number | null = null
-  const utterances = new UtteranceWatcher()
   let ttsPlaybackState = $state<TTSPlaybackState>('idle')
   let ttsCurrentSentence = $state(0)
   let ttsTotalSentences = $state(0)
@@ -2307,7 +2304,7 @@
   /** Read-aloud finished the last sentence of the script: the clock freezes and the take closes. */
   function finishReadAloudTake(index: number): void {
     if (!ownsTTS() || ttsLoop || !ttsService) return
-    if (hearOnly !== null) return
+    if (ttsService.readingOnlyOne) return
     if (index < ttsService.getState().totalSentences - 1) return
     finishSession()
     closeScriptTake(null)
@@ -3198,7 +3195,7 @@
     const notePath = currentSourcePath()
     if (!settings.practiceWords || !utterance || !contentArea || !notePath) return
     const sentences = readTTSDocument(contentArea, '').doc.allSentences.map(stripStageCues)
-    plugin.recordHeardWords(notePath, heardInScript(utterance, sentences, parseCorrections(settings.voiceCorrections)), utterances.rehearsal)
+    plugin.recordHeardWords(notePath, heardInScript(utterance, sentences, parseCorrections(settings.voiceCorrections)), plugin.utterances.rehearsal)
   }
 
   // Voice tracking toggle
@@ -3286,7 +3283,7 @@
           if (status === 'listening') startSession()
           else if (status === 'off' || status === 'error') {
             pauseSession()
-            countPracticeWords(utterances.end())
+            countPracticeWords(plugin.utterances.end())
           }
           // "Active" follows the engine: true only once it reports listening.
           const next = nextVoiceUiState(status as typeof voiceTrackingStatus)
@@ -3307,7 +3304,7 @@
           resumeAfterEditPause()
           phoneLog(`voice heard ${isFinal ? 'final' : 'partial'} (${text.split(' ').length} words) "${text.split(' ').slice(-3).join(' ')}"`)
           if (voiceTraceEnabled()) writeVoiceTrace('heard', { final: isFinal, text })
-          countPracticeWords(utterances.next(text, isFinal))
+          countPracticeWords(plugin.utterances.next(text, isFinal))
           debugLog(`[Voice] Recognized (${isFinal ? 'final' : 'partial'}): ${text}`)
         }
 
@@ -3416,13 +3413,6 @@
     ttsService.onSentenceStartEvent(({ index }) => {
       ttsCurrentSentence = index
       resumeAfterEditPause()
-      if (hearOnly !== null && index !== hearOnly) {
-        hearOnly = null
-        if (ttsService?.getState().playbackState === 'playing') {
-          ttsService.pauseBeforeSentence()
-          return
-        }
-      }
       // While a script floats, only the floating view's reading may move a highlight or be shared.
       if (!ownsTTS()) return
       // Reading again: the reason it stopped is history
@@ -3435,7 +3425,7 @@
       broadcastState({ ttsCurrentSentence: index })
       // The reading's place, for takes: the scroll loop never runs while reading aloud (./takes).
       // Last, because a section end here may pause the reading before this sentence is spoken.
-      if (hearOnly === null) followReadAloudTake(index)
+      if (!ttsService?.readingOnlyOne) followReadAloudTake(index)
     })
 
     // The last sentence of the script read to its end closes the take, as the end of a scroll does.
@@ -3447,7 +3437,6 @@
       // Elgato as "idle, 1/0" (W1 #4).
       if (!ownsTTS()) return
       ttsPlaybackState = state.playbackState
-      if (state.playbackState === 'idle') hearOnly = null
       // Read-aloud paused or stopped on purpose: an edit pause must not come back on its own.
       if (state.playbackState !== 'playing') pausedForEdit = false
       ttsCurrentSentence = state.currentSentenceIndex
@@ -6322,11 +6311,9 @@
     if (sendTTSToFloating('teleprompter:tts-sentence', { sentence })) return
     cancelCountdown('one sentence read aloud')
     if (!ttsInitialized) await initTTS()
-    if (!ttsService) return
-    ttsService.stop()
-    prepareTTSDocument()
+    if (!ttsService || !contentArea) return
     const words = (text: string): string => wordsOf(stripStageCues(text)).join(' ')
-    const index = ttsSpokenSentences.findIndex(spoken => words(spoken) === words(sentence))
+    const index = readTTSDocument(contentArea, ttsService.getState().engineName).doc.allSentences.findIndex(spoken => words(spoken) === words(sentence))
     if (index < 0) {
       new Notice('That sentence is no longer in this script.', 4000)
       return
@@ -6336,9 +6323,10 @@
       broadcastState({ isPlaying })
     }
     takeTracker.discard()
-    await ttsService.jumpToSentence(index)
-    hearOnly = index
-    await ttsService.play()
+    pauseSession()
+    ttsService.stop()
+    prepareTTSDocument()
+    await ttsService.playOnly(index)
   }
 
   function registerHeader(element: HTMLElement, headerId: string) {

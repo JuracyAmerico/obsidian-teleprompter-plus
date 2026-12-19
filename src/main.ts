@@ -24,7 +24,7 @@ import { TAKE_LOG_FILE, type TakeLogEntry } from './take-log'
 import { RecentTakesModal } from './takes-modal'
 import { PracticeWordStore } from './practice-word-store'
 import { PracticeWordsModal } from './practice-words-modal'
-import { addHeardWords, PRACTICE_WORDS_FILE, type HeardWord } from './voice/practice-words'
+import { addHeardWords, PRACTICE_WORDS_FILE, UtteranceWatcher, type HeardWord } from './voice/practice-words'
 import { isSectionStopMode, type TakeResult } from './takes'
 import './styles.css'
 
@@ -46,6 +46,8 @@ export default class TeleprompterPlusPlugin extends Plugin {
 	private obsService: OBSService | null = null
 	private takeStore: TakeStore | null = null
 	private practiceWordStore: PracticeWordStore | null = null
+	/** Shared by every view: floating the script moves the microphone to another view mid-rehearsal. */
+	readonly utterances = new UtteranceWatcher()
 	/** The note the teleprompter last loaded: "Show recent takes" lists this note's takes. */
 	promptedNotePath: string | null = null
 
@@ -172,6 +174,8 @@ export default class TeleprompterPlusPlugin extends Plugin {
 		}))
 		this.registerEvent(this.app.vault.on('delete', (file) => {
 			if (forgetPosition(this.settings.notePositions, file.path)) void this.saveSettings()
+			void this.practiceWords().update(words => words.filter(entry => entry.notePath !== file.path))
+				.catch(error => console.error('[Practice] Delete failed:', error))
 		}))
 
 		// Register settings tab
@@ -1725,7 +1729,12 @@ Use this address to connect from external devices.`
 
 	async showPracticeWords(): Promise<void> {
 		const open = this.app.workspace.getLeavesOfType(VIEW_TYPE_TELEPROMPTER).length > 0
-		new PracticeWordsModal(this.app, await this.practiceWords().load(), this.settings.practiceWords, open ? this.promptedNotePath : null, sentence => {
+		const words = await this.practiceWords().load().catch(() => null)
+		if (!words) {
+			new Notice('The words to practise could not be read.', 4000)
+			return
+		}
+		new PracticeWordsModal(this.app, words, this.settings.practiceWords, open ? this.promptedNotePath : null, sentence => {
 			window.dispatchEvent(new CustomEvent('teleprompter:tts-sentence', { detail: { sentence } }))
 		}).open()
 	}

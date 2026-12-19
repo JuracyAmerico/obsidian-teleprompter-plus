@@ -12,15 +12,23 @@ export class PracticeWordStore {
 	) {}
 
 	async load(): Promise<PracticeWord[]> {
-		return (await this.adapter.exists(this.path)) ? parsePracticeWords(await this.adapter.read(this.path)) : []
+		return parsePracticeWords(await this.text()) ?? []
 	}
 
-	/** Rejects when the file cannot be read or written; the next change still runs. */
+	private async text(): Promise<string | null> {
+		return (await this.adapter.exists(this.path)) ? this.adapter.read(this.path) : null
+	}
+
+	/** A damaged file is copied to "<name>.damaged" before a new list replaces it. Rejects when the file cannot be read or written; the next change still runs. */
 	update(change: (words: PracticeWord[]) => PracticeWord[]): Promise<void> {
 		const run = this.queue.then(async () => {
-			const before = await this.load()
+			const text = await this.text()
+			const read = parsePracticeWords(text)
+			const before = read ?? []
 			const after = serializePracticeWords(change(before))
-			if (after !== serializePracticeWords(before)) await this.adapter.write(this.path, after)
+			if (after === serializePracticeWords(before)) return
+			if (read === null && text !== null) await this.adapter.write(`${this.path}.damaged`, text)
+			await this.adapter.write(this.path, after)
 		})
 		this.queue = run.catch(() => undefined)
 		return run

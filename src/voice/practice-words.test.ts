@@ -38,6 +38,11 @@ describe('ISC-252: each utterance once, in its last version', () => {
 		expect(watcher.end()).toBe('I have been a lead')
 		expect(watcher.end()).toBeNull()
 	})
+	test('a short utterance is not lost under the next one', () => {
+		const watcher = new UtteranceWatcher()
+		watcher.next('a lead solution engineer', false)
+		expect(watcher.next('thank you', false)).toBe('a lead solution engineer')
+	})
 	test('Vosk: the final, and the next partial does not repeat it', () => {
 		const watcher = new UtteranceWatcher()
 		watcher.next('I finished my master', false)
@@ -101,8 +106,14 @@ describe('ISC-255: what the file keeps', () => {
 	test('reads back what it wrote; broken text and broken entries are dropped', () => {
 		const words = add([], 'r1', 'solutions', 'solution')
 		expect(parsePracticeWords(serializePracticeWords(words))).toEqual(words)
-		expect(parsePracticeWords('{"words":')).toEqual([])
+		expect(parsePracticeWords('{"words":')).toBeNull()
+		expect(parsePracticeWords(null)).toEqual([])
 		expect(parsePracticeWords('{"words":[{"word":"x"}, 3]}')).toEqual([])
+	})
+	test('"constructor" is a word like any other', () => {
+		const words = add([], 'r1', 'contractor', 'constructor')
+		expect(words[0].heardAs).toEqual({ constructor: 1 } as unknown as Record<string, number>)
+		expect(parsePracticeWords(serializePracticeWords(words))?.length).toBe(1)
 	})
 	test('each word carries its sentence', () => {
 		const heard = heardInScript('been a lead solution engineer', ['I finished my Master here.', 'I have been a lead solutions engineer.'], NO_CORRECTIONS)

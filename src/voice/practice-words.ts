@@ -95,7 +95,7 @@ export class UtteranceWatcher {
 			this.latest = ''
 			return text
 		}
-		const ended = this.latest && text.split(/\s+/).length < this.latest.split(/\s+/).length / 2 ? this.latest : null
+		const ended = this.latest && text.split(/\s+/).length <= this.latest.split(/\s+/).length / 2 ? this.latest : null
 		this.latest = text
 		return ended
 	}
@@ -132,7 +132,7 @@ export function addHeardWords(
 		next.delete(word)
 		next.set(word, {
 			word,
-			heardAs: heardAs === null ? entry.heardAs : { ...entry.heardAs, [heardAs]: (entry.heardAs[heardAs] ?? 0) + 1 },
+			heardAs: heardAs === null ? entry.heardAs : { ...entry.heardAs, [heardAs]: (Object.hasOwn(entry.heardAs, heardAs) ? entry.heardAs[heardAs] : 0) + 1 },
 			rehearsals: [...entry.rehearsals.filter(item => item.id !== rehearsal), counted].slice(-REHEARSALS_KEPT),
 			...(heardAs !== null && sentence ? { sentence, notePath } : { sentence: entry.sentence, notePath: entry.notePath }),
 		})
@@ -175,16 +175,17 @@ function isPracticeWord(value: unknown): value is PracticeWord {
 		typeof entry.heardAs === 'object' && entry.heardAs !== null && Object.values(entry.heardAs).every(isCount)
 }
 
-/** The words in the file's text. Broken or foreign text gives an empty list, like the take log. */
-export function parsePracticeWords(raw: string): PracticeWord[] {
+/** The words in the file's text: none for no file, null for text that is not a list of words. */
+export function parsePracticeWords(raw: string | null): PracticeWord[] | null {
+	if (raw === null) return []
 	let data: unknown
 	try {
 		data = JSON.parse(raw)
 	} catch {
-		return []
+		return null
 	}
 	const words = typeof data === 'object' && data !== null ? (data as { words?: unknown }).words : undefined
-	return Array.isArray(words) ? words.filter(isPracticeWord) : []
+	return Array.isArray(words) ? words.filter(isPracticeWord) : null
 }
 
 export function serializePracticeWords(words: readonly PracticeWord[]): string {

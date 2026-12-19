@@ -74,6 +74,8 @@ export class TTSService {
 	private pronunciations: Array<[string, string]> = []
 	/** Read the current sentence again instead of moving on when it ends. */
 	private loop = false
+	/** The one sentence being read (playOnly). Any jump, stop or repeat ends it. */
+	private only: number | null = null
 	/** Bumped whenever the sentence being spoken is abandoned, so its late failure is not reported. */
 	private speechTurn = 0
 	/**
@@ -295,6 +297,20 @@ export class TTSService {
 	async jumpToSentence(index: number): Promise<void> {
 		if (!this.document || !Number.isInteger(index) || index < 0 || index >= this.document.allSentences.length) return
 		await this.moveTo(index)
+	}
+
+	/** Read one sentence and pause on it, whatever the style or the loop. */
+	async playOnly(index: number): Promise<void> {
+		if (!this.engine || !this.document || !Number.isInteger(index) || index < 0 || index >= this.document.allSentences.length) return
+		this.halt()
+		this.currentIndex = index
+		this.only = index
+		this.setPlaybackState('playing')
+		await this.speakCurrentSentence()
+	}
+
+	get readingOnlyOne(): boolean {
+		return this.only !== null
 	}
 
 	private async moveTo(index: number): Promise<void> {
@@ -522,7 +538,7 @@ export class TTSService {
 
 	/** The passage that holds a sentence, or null when this reading goes sentence by sentence. */
 	private passageRange(index: number): [number, number] | null {
-		if (this.style === 'off' || !this.engine?.speaksPassages || !this.document) return null
+		if (this.only !== null || this.style === 'off' || !this.engine?.speaksPassages || !this.document) return null
 		if (this.passages?.doc !== this.document) {
 			this.passages = { doc: this.document, ranges: passageRanges(this.document) }
 		}
@@ -577,7 +593,7 @@ export class TTSService {
 		// pregenerated next sentence would be a paid request for nothing.
 		// Inside a passage the next sentence is already in the recording: the hint is the next passage.
 		const nextIndex = (this.passageRange(this.currentIndex)?.[1] ?? this.currentIndex) + 1
-		if (!this.loop && nextIndex < this.document.allSentences.length && this.engine.hintNext) {
+		if (!this.loop && this.only === null && nextIndex < this.document.allSentences.length && this.engine.hintNext) {
 			// Same spoken form as speak(), or the engine's pregenerated cache key never hits.
 			this.engine.hintNext(this.spokenForm(this.document.allSentences[nextIndex]), this.optionsFor(nextIndex))
 		}
@@ -616,6 +632,7 @@ export class TTSService {
 
 	/** Abandons the sentence in the engine. Whatever it was doing, play must speak afresh. */
 	private halt(): void {
+		this.only = null
 		this.clearGap()
 		this.phase = 'speaking'
 		this.speechTurn++
@@ -630,6 +647,12 @@ export class TTSService {
 
 		for (const listener of this.sentenceEndListeners) {
 			listener({ index: this.currentIndex })
+		}
+
+		if (this.only !== null) {
+			this.halt()
+			this.setPlaybackState('paused')
+			return
 		}
 
 		if (this.style === 'practice') {

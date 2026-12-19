@@ -1835,7 +1835,7 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Word corrections',
-						desc: 'One a line, as: pablo = tableau. For a word the microphone keeps writing as another one. Voice tracking then accepts both.',
+						desc: 'One a line, as: pablo = tableau. For a word the microphone keeps writing as another one. Voice tracking accepts both, from the next time it starts.',
 						type: 'textarea',
 						value: this.plugin.settings.voiceCorrections,
 						onChange: (value) => {
@@ -1845,7 +1845,7 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Collect words to practise',
-						desc: `While voice tracking listens, count the script words it hears as another word. See them with the command "Show words to practise". Only those words, what was heard instead, and their sentences are kept, in ${PRACTICE_WORDS_FILE} in this plugin's folder.`,
+						desc: `While voice tracking listens, count the script words it hears as another word. See them with the command "Show words to practise". Only those words, what was heard instead, their sentences and note names are kept, in ${PRACTICE_WORDS_FILE} in this plugin's folder.`,
 						type: 'toggle',
 						value: this.plugin.settings.practiceWords,
 						onChange: (value) => {

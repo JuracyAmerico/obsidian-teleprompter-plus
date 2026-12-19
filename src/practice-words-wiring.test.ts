@@ -29,7 +29,25 @@ describe('ISC-254: nothing is collected unless the reader turned it on', () => {
 	})
 })
 
+describe('ISC-253: one sitting is one rehearsal', () => {
+	test('the watcher belongs to the plugin, not to a view', () => {
+		expect(read('main.ts')).toContain('readonly utterances = new UtteranceWatcher()')
+		expect(app).not.toContain('new UtteranceWatcher()')
+	})
+})
+
 describe('the file', () => {
+	test('a damaged file is kept aside before a new list is written', async () => {
+		const files = new Map([['p.json', '{"words":[{']])
+		const store = new PracticeWordStore({
+			exists: async path => files.has(path),
+			read: async path => files.get(path) ?? '',
+			write: async (path, data) => { files.set(path, data) },
+		}, 'p.json')
+		await store.update(words => [...words, entry('one')])
+		expect(files.get('p.json.damaged')).toBe('{"words":[{')
+		expect((await store.load()).map(item => item.word)).toEqual(['one'])
+	})
 	const entry = (word: string): PracticeWord => ({ word, heardAs: { x: 1 }, rehearsals: [], sentence: '', notePath: 'a.md' })
 	test('changes queue, an unchanged list is not written, a failure does not block the next', async () => {
 		let text: string | null = null
