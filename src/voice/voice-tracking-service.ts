@@ -1440,6 +1440,35 @@ export class VoiceTrackingService {
   }
 
   /**
+   * The switches a reader may flip mid-sentence. The place stays where it is; only voice commands
+   * restart the recognizer, because the command words are hints it takes when it starts.
+   */
+  applyOptions(options: { showWordHighlight: boolean; commands: boolean }): void {
+    const highlightChanged = options.showWordHighlight !== this.config.showWordHighlight
+    const couldHear = this.commandsOn
+    this.updateConfig(options)
+    const listening = this.status === 'listening' || this.status === 'initializing'
+
+    if (highlightChanged && !options.showWordHighlight) {
+      this.clearHighlights()
+      this.wordSpans.forEach(span => span.classList.remove('voice-past'))
+    } else if (highlightChanged && this.status === 'listening' && this.placeFound) {
+      this.highlightWord(this.currentWordIndex)
+    }
+
+    if (this.commandsOn === couldHear) return
+    this.commandPaused = false
+    this.commandListener.reset()
+    this.vocabulary = this.buildGrammar()
+    this.contextVocabulary = this.buildContextVocabulary()
+    if (!listening) return
+    this.dropHeldPartial()
+    this.lastMatchedPartialWords = 0
+    this.recognizer.restart(this.recognizer instanceof AppleSpeechRecognizer ? this.contextVocabulary : this.vocabulary)
+      .catch((error: unknown) => this.onError?.('recognition-failed', error instanceof Error ? error.message : 'Voice tracking could not restart.'))
+  }
+
+  /**
    * Get current status.
    */
   getStatus(): VoiceTrackingStatus {

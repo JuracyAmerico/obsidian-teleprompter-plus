@@ -180,7 +180,7 @@ Takes are kept in `takes.json` in the plugin's own folder, up to 5,000 of them. 
 
 ## Voice commands
 
-Turn on **Voice commands** in the voice tracking settings, start voice tracking, and say "Prompter" followed by:
+Right-click the microphone button and turn on **Voice commands**, start voice tracking, and say "Prompter" followed by:
 
 | You say | It does |
 |---|---|

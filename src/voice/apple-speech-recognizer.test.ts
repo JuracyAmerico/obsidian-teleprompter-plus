@@ -230,3 +230,20 @@ describe('AppleSpeechRecognizer recognition errors', () => {
 		expect(errors).toHaveLength(0)
 	})
 })
+
+describe('ISC-270: new hint words while listening', () => {
+	test('one new helper, no "off" and no error in between', async () => {
+		const { rec, procs, statuses, errors } = build()
+		await rec.start()
+		procs[0].say({ type: 'status', value: 'listening', onDevice: true })
+		statuses.length = 0
+		await rec.restart('["Prompter"]')
+		await tick(5)
+		expect(procs).toHaveLength(2)
+		expect(procs[0].killed).toEqual(['SIGTERM'])
+		procs[1].say({ type: 'status', value: 'listening', onDevice: true })
+		expect(statuses).toEqual(['initializing', 'listening'])
+		expect(errors).toEqual([])
+		rec.dispose()
+	})
+})

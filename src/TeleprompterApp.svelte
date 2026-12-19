@@ -56,7 +56,7 @@
   import { LISTENED_COMMAND_EVENTS, SCRIPT_HOTKEY_ACTIONS, dispatchCommand, ownsScript, runIntent, type AppearancePatch, type CommandHandlers, type CommandView, type Direction } from './commands'
   import { AutoScroller, Countdown, clampSpeed, countWords, countdownPress, isAtScriptEnd, maxScrollOf, scrollFraction, shouldCountDown, speedLimits, stepSection, stepSpeed, wordsRemaining as wordsAhead } from './playback'
   import { Marked } from 'marked'
-  import { VOICE_TRACKING_PRESETS, type VoiceTrackingPacePreset } from './settings'
+  import { VOICE_TRACKING_PRESETS, type VoiceOption, type VoiceTrackingPacePreset } from './settings'
   import type { VoiceReadingMove, VoiceTrackingService } from './voice'
   import { applyPresetLive } from './voice/preset-apply'
   import { appendCappedLine, VOICE_TRACE_FILE, VOICE_TRACE_PREVIOUS_FILE, type TraceFs } from './voice/trace-file'
@@ -1137,7 +1137,18 @@
 
   // Popup slider states
   let showSpeedSlider = $state(false)
-  let showVoiceSettings = $state(false)  // Voice tracking preset selector
+  let showVoiceSettings = $state(false)  // The microphone's panel: switches and pace
+  const readVoiceOptions = () => ({
+    voiceTrackingShowWordHighlight: settings.voiceTrackingShowWordHighlight,
+    voiceCommands: settings.voiceCommands,
+    practiceWords: settings.practiceWords,
+  })
+  let voiceOptions = $state(readVoiceOptions())
+  const VOICE_OPTION_LABELS: ReadonlyArray<[VoiceOption, string]> = [
+    ['voiceTrackingShowWordHighlight', 'Highlight the current word'],
+    ['voiceCommands', 'Voice commands'],
+    ['practiceWords', 'Collect words to practise'],
+  ]
   let showCountdownSlider = $state(false)
   let showShortcutsList = $state(false) // The keyboard button's list of shortcuts (ISC-185)
   let showFontSizeSlider = $state(false)
@@ -3145,6 +3156,13 @@
 
     debugLog(`[Voice] Applied preset: ${presetName}`)
     showVoiceSettings = false
+  }
+
+  /** A voice switch changed, here, in another view or in the settings page. */
+  function applyVoiceOptions(): void {
+    voiceOptions = readVoiceOptions()
+    if (voicePaused && !voiceOptions.voiceCommands) runVoiceCommand('resume')
+    voiceTrackingService?.applyOptions({ showWordHighlight: voiceOptions.voiceTrackingShowWordHighlight, commands: voiceOptions.voiceCommands })
   }
 
   function toggleVoiceSettings() {
@@ -5326,6 +5344,7 @@
     repeatTTSSentence: () => { void ttsRepeat() },
     toggleTTSLoop: () => ttsToggleLoop(),
     setReadingStyle: ({ style }) => applyReadingStyle(style),
+    applyVoiceOptions: () => applyVoiceOptions(),
     stepTTSRate: ({ direction }) => {
       ttsRate = direction > 0 ? Math.min(2.0, ttsRate + 0.25) : Math.max(0.5, ttsRate - 0.25)
       onTTSRateChange()
@@ -6756,12 +6775,14 @@
           <button
             use:setIconAction={voiceTrackingActive ? 'mic' : 'mic-off'}
             onclick={toggleVoiceTracking}
+            oncontextmenu={(e) => { e.preventDefault(); toggleVoiceSettings() }}
             class="btn-voice icon-btn"
+            class:unavailable={!settings.voiceTrackingEnabled}
+            aria-disabled={!settings.voiceTrackingEnabled}
             class:active={voiceTrackingActive}
             class:loading={voiceTrackingStatus === 'initializing'}
             class:error={voiceTrackingStatus === 'error'}
-            disabled={!settings.voiceTrackingEnabled}
-            title={!settings.voiceTrackingEnabled ? 'Voice tracking (disabled in settings)' : voiceTrackingActive ? 'Stop voice tracking (V)' : voiceTrackingStatus === 'initializing' ? 'Initializing...' : 'Start voice tracking (V)'}
+            title={!settings.voiceTrackingEnabled ? 'Voice tracking (disabled in settings) — Right-click for options' : voiceTrackingActive ? 'Stop voice tracking (V)' : voiceTrackingStatus === 'initializing' ? 'Initializing...' : 'Start voice tracking (V) — Right-click for options'}
           >
           </button>
           {#if settings.voiceTrackingEnabled}
@@ -6770,13 +6791,33 @@
               onclick={toggleVoiceSettings}
               class="btn-voice-settings icon-btn"
               class:active={showVoiceSettings}
-              title="Voice pace settings"
+              title="Voice tracking options"
             >
             </button>
           {/if}
           {#if showVoiceSettings}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="tts-backdrop" onclick={toggleVoiceSettings}></div>
             <div class="popup-panel voice-preset-panel">
-              <div class="preset-header">VOICE PACE PRESETS</div>
+              <div class="preset-header">VOICE TRACKING</div>
+              {#each VOICE_OPTION_LABELS as [option, label]}
+                <label class="voice-option">
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={voiceOptions[option]}
+                    onchange={(e) => plugin?.setVoiceOption(option, (e.target as HTMLInputElement).checked)}
+                  />
+                </label>
+                {#if option === 'voiceCommands' && voiceOptions.voiceCommands}
+                  <p class="voice-option-hint">Say "Prompter" and: pause, resume, next, back, again or find me. English scripts only.</p>
+                {/if}
+              {/each}
+              <div class="voice-panel-actions">
+                <button class="tts-speed-btn" onclick={() => { showVoiceSettings = false; void plugin?.showPracticeWords() }}>Words to practise</button>
+                <button class="tts-speed-btn" onclick={() => { showVoiceSettings = false; plugin?.openVoiceSettings() }}>All voice settings</button>
+              </div>
+              <div class="preset-header">PACE</div>
               <div class="preset-grid">
                 <button
                   class="preset-item"
@@ -9726,7 +9767,7 @@
     color: var(--text-error);
   }
 
-  .btn-voice:disabled {
+  .btn-voice.unavailable {
     opacity: 0.4;
     cursor: not-allowed;
   }
@@ -10153,6 +10194,30 @@
     font-size: 0.7rem;
     letter-spacing: 0.05em;
     padding-left: 0.25rem;
+  }
+
+  .voice-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0.25rem;
+    font-size: 0.85rem;
+    color: var(--text-normal);
+    cursor: pointer;
+  }
+
+  .voice-option-hint {
+    margin: 0 0 0.35rem 0.25rem;
+    max-width: 250px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .voice-panel-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0.35rem 0 0.75rem;
   }
 
   .preset-grid {

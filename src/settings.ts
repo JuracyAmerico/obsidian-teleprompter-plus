@@ -42,6 +42,9 @@ export type HotkeyAction =
 	| 'toggleTTS'
 
 // Hotkey configuration (key -> action)
+/** The voice switches that apply while the microphone is on. */
+export type VoiceOption = 'voiceTrackingShowWordHighlight' | 'voiceCommands' | 'practiceWords'
+
 export interface HotkeyConfig {
 	[key: string]: HotkeyAction
 }
@@ -627,6 +630,17 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 	private statusInterval: ReturnType<typeof setInterval> | null = null
 	private obsStatusInterval: ReturnType<typeof setInterval> | null = null
 	private activeTab: string = 'dashboard'
+
+	/** Cards shown open: a closed card hides its switches behind its name. */
+	private readonly openCards = new Set<string>()
+
+	/** Open on the voice tracking cards the next time the page is shown. */
+	showVoiceTracking(): void {
+		this.activeTab = 'features'
+		this.openCards.add('voice-tracking').add('voice-scroll-position')
+		const ui = this.plugin.settings.settingsUI
+		if (!ui.expandedCards.includes('voice')) ui.expandedCards.push('voice')
+	}
 	private searchQuery: string = ''
 
 	constructor(app: App, plugin: TeleprompterPlusPlugin) {
@@ -1847,12 +1861,11 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Voice commands',
-						desc: 'Say "Prompter" and then pause, resume, next, back, again or find me. Next and back move by section, again returns to the start of this one. English scripts only, for rehearsing: in a real interview the other person would hear it. A command the script itself spells out is ignored. Works from the next time voice tracking starts.',
+						desc: 'Say "Prompter" and then pause, resume, next, back, again or find me. Next and back move by section, again returns to the start of this one. English scripts only, for rehearsing: in a real interview the other person would hear it. A command the script itself spells out is ignored.',
 						type: 'toggle',
 						value: this.plugin.settings.voiceCommands,
 						onChange: (value) => {
-							this.plugin.settings.voiceCommands = value as boolean
-							void this.plugin.saveSettings()
+							this.plugin.setVoiceOption('voiceCommands', value as boolean)
 						}
 					},
 					{
@@ -1861,8 +1874,7 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 						type: 'toggle',
 						value: this.plugin.settings.practiceWords,
 						onChange: (value) => {
-							this.plugin.settings.practiceWords = value as boolean
-							void this.plugin.saveSettings()
+							this.plugin.setVoiceOption('practiceWords', value as boolean)
 						}
 					},
 					{
@@ -1928,12 +1940,11 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Highlight the current word',
-						desc: 'Paint a karaoke-style marker on the word you are speaking. Off (default) = the page still scrolls smoothly to follow your voice, but no per-word box jumps around — easier to keep your place. Re-toggle voice tracking (V) to apply.',
+						desc: 'Paint a karaoke-style marker on the word you are speaking. Off (default) = the page still scrolls smoothly to follow your voice, but no per-word box jumps around — easier to keep your place.',
 						type: 'toggle',
 						value: this.plugin.settings.voiceTrackingShowWordHighlight,
 						onChange: (value) => {
-							this.plugin.settings.voiceTrackingShowWordHighlight = value as boolean
-							void this.plugin.saveSettings()
+							this.plugin.setVoiceOption('voiceTrackingShowWordHighlight', value as boolean)
 						}
 					},
 					{
@@ -2329,6 +2340,7 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 			// Card content (sub-settings)
 			if (feature.settings.length > 0) {
 				const cardContent = card.createDiv('tp-feature-card-content')
+				if (this.openCards.has(feature.id)) card.addClass('expanded')
 
 				// Click header to expand
 				cardHeader.addEventListener('click', (e) => {

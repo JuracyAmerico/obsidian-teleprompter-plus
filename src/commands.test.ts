@@ -176,6 +176,7 @@ const EXPECTED: Record<CommandEvent, { detail?: unknown; intent: Intent }> = {
 	'teleprompter:tts-prev-sentence': { intent: { kind: 'stepTTSSentence', direction: -1 } },
 	'teleprompter:tts-repeat': { intent: { kind: 'repeatTTSSentence' } },
 	'teleprompter:tts-loop-toggle': { intent: { kind: 'toggleTTSLoop' } },
+	'teleprompter:voice-options': { intent: { kind: 'applyVoiceOptions' } },
 	'teleprompter:tts-style': { detail: { style: 'practice' }, intent: { kind: 'setReadingStyle', style: 'practice' } },
 	'teleprompter:tts-speed-up': { intent: { kind: 'stepTTSRate', direction: 1 } },
 	'teleprompter:tts-speed-down': { intent: { kind: 'stepTTSRate', direction: -1 } },
@@ -245,7 +246,7 @@ const LISTENED_BEFORE = [
 	'enable-auto-pause', 'disable-auto-pause', 'toggle-double-click-edit', 'enable-double-click-edit',
 	'disable-double-click-edit', 'cycle-alignment', 'voice-start', 'voice-stop', 'voice-toggle', 'get-voice-status',
 	'tts-toggle', 'tts-stop', 'tts-from-section', 'tts-sentence', 'tts-next-sentence', 'tts-prev-sentence', 'tts-repeat',
-	'tts-loop-toggle', 'tts-style', 'tts-speed-up', 'tts-speed-down', 'countdown-increase', 'countdown-decrease', 'set-countdown',
+	'tts-loop-toggle', 'tts-style', 'voice-options', 'tts-speed-up', 'tts-speed-down', 'countdown-increase', 'countdown-decrease', 'set-countdown',
 	'start-countdown', 'load-speaker-notes', 'toggleTTS', 'startTTS', 'stopTTS',
 ].map(name => `teleprompter:${name}`)
 

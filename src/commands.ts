@@ -126,6 +126,7 @@ export type Intent =
 	| { kind: 'repeatTTSSentence' }
 	| { kind: 'toggleTTSLoop' }
 	| { kind: 'setReadingStyle'; style: ReadingStyle }
+	| { kind: 'applyVoiceOptions' }
 	| { kind: 'stepTTSRate'; direction: Direction }
 	| { kind: 'loadSpeakerNotes'; content: string; title: string }
 
@@ -451,6 +452,8 @@ const COMMAND_TABLE = {
 		const style = record(detail)?.style
 		return isReadingStyle(style) ? { kind: 'setReadingStyle', style } : null
 	}),
+	// Sent by the plugin once it has saved the change: the views read the settings again.
+	'teleprompter:voice-options': fixed({ kind: 'applyVoiceOptions' }),
 	'teleprompter:tts-speed-up': fixed({ kind: 'stepTTSRate', direction: 1 }),
 	'teleprompter:tts-speed-down': fixed({ kind: 'stepTTSRate', direction: -1 }),
 	// LifeOS Stage: a slide app sends the current slide's speaker notes as the script.

@@ -4,7 +4,7 @@ slug: teleprompter-plus
 project: Teleprompter Plus
 effort: E3
 phase: climbing
-progress: 255/265
+progress: 257/267
 mode: algorithm
 started: 2026-10-29
 updated: 2026-12-19
@@ -394,6 +394,8 @@ Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-
 - [x] ISC-266 (2026-12-19: replay: 0 in 141,291 results): no command in the rehearsals recorded before the feature.
 - [x] ISC-267 (2026-12-19: bench: same numbers as f4e2055 on the same recordings): with commands off, the benchmark is identical.
 - [x] ISC-268 (2026-12-19, his live run 05:52 to 05:53 EST: next twice, pause, resume in the trace, and his words "yes the prompter command worked"; while paused he read two sections and the matcher made no move): live, "Prompter, next" moves to the next section and "Prompter, pause" shows the paused badge.
+- [x] ISC-269 (2026-12-19: tests and a live capture): a right-click on the microphone, or the gear, opens one Voice tracking panel with the three switches, the words, the pace presets and the settings link; a click still only starts or stops the microphone; the panel and the settings page use one setter.
+- [x] ISC-270 (2026-12-19: tests; live with the microphone on, listening again 0.2 s after each flip with no "off" between): turning voice commands on or off while listening restarts the recognizer in place, and the reader's place stays; the highlighter applies without a restart.
 
 ## Anti-criteria
 
@@ -678,6 +680,8 @@ Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-
 | ISC-266 | manual | recorded rehearsals through CommandListener | 0 commands | replay of the voice-trace files, evidence in the criterion |
 | ISC-267 | bench | bench:voice before and after | identical overall numbers | bun run bench:voice -- --json |
 | ISC-268 | manual | spoken commands in the live plugin | section moves, badge shows | live run, evidence in the criterion |
+| ISC-269 | bun-test | right-click, one setter, no disabled button | 0 fail | bun test src/voice-panel-wiring.test.ts |
+| ISC-270 | bun-test | one restart with the hints, place kept, no "off" | 0 fail | bun test src/voice src/voice-panel-wiring.test.ts -t ISC-270 |
 | ANTI-1 | bun-test | exit leaves the window clickable | pass | bun test src/floating/floating-window.test.ts -t "click-through" |
 | ANTI-2 | bash | no hidden-from-share promise | exit 1 | rg -q -i "hidden from screen" README.md |
 
@@ -761,6 +765,10 @@ Lane: inline
 Criteria: ISC-262, ISC-263, ISC-264, ISC-265, ISC-266, ISC-267, ISC-268
 Lane: inline
 
+### F20: Microphone panel
+Criteria: ISC-269, ISC-270
+Lane: inline
+
 ## Fog
 
 - A Pandoc line block (`| Name` lines in a cover letter) still shows its pipes on screen, seen 2026-11-05. Speech is clean. Not fixed: not asked.
@@ -768,6 +776,7 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-19 06:20: ISC-269, ISC-270 and F20 added. Prompted by: Américo, "can we bring also those settings to one right click on the icon(like the microphone button)", and his "y" to the plan. The gear stays, opening the same panel, because a phone has no right-click. The view read voice settings only when the microphone started, so the three switches got one setter that applies at once. Apple's helper takes its hint words only at start, hence the restart in place.
 - 2026-12-19 06:05: ISC-268 ticked on his live run. The same run proved collecting words from a live microphone, open since ISC-251 to ISC-261: six words kept, none listed yet, because the list needs two rehearsals.
 - 2026-12-19 06:10: no code change for ERR-20261219-103930-d411, Américo, "i notice that the highliter didn't work". Cause: "Highlight the current word" is off in his settings (off by default, and off before this day's install). He was told where the switch is; whether the highlight shows once it is on waits for his live run.
 - 2026-12-19 06:00: ISC-262 to ISC-268 and F19 added. Prompted by: ERR-20261219-094731-6f82, Américo, "ok go ahead ewith the plan", after he said "Prompter" and a command twenty times and Apple heard twenty. The script of that test held the word, so the recognizer had it as a hint; the feature gives the same hints. ISC-268 stays open for his live run.

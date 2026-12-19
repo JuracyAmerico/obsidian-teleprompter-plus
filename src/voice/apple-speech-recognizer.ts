@@ -264,6 +264,14 @@ export class AppleSpeechRecognizer {
     }
   }
 
+  /** New hint words for a running helper, which reads them only when it starts. No 'off' in between. */
+  async restart(grammar?: string): Promise<void> {
+    this.updateGrammar(grammar)
+    this.clearAuthTimer()
+    this.killHelper()
+    await this.start()
+  }
+
   stop(): void {
     this.clearAuthTimer()
     this.killHelper()

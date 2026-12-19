@@ -225,6 +225,13 @@ export class VoskRecognizer {
     this.createRecognizer(grammar)
   }
 
+  /** A new word list for a running recognizer, which takes one only while stopped. */
+  async restart(grammar?: string): Promise<void> {
+    this.stop()
+    this.updateGrammar(grammar)
+    await this.start()
+  }
+
   /**
    * Start listening for speech.
    */

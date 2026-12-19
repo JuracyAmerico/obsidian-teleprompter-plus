@@ -113,6 +113,27 @@ describe('the voice service', () => {
 			h.restore()
 		}
 	})
+	test('ISC-270: turned on while listening, the recognizer restarts once with the hints and the place stays', () => {
+		const commands = start({ commands: false })
+		const grammars: string[] = []
+		const inner = h.service as unknown as { status: string; recognizer: { restart: (grammar?: string) => Promise<void> } }
+		inner.status = 'listening'
+		inner.recognizer.restart = grammar => { grammars.push(String(grammar)); return Promise.resolve() }
+		say('I have been a lead solutions engineer')
+		const place = h.service.getCurrentWordIndex()
+		h.service.applyOptions({ showWordHighlight: true, commands: false })
+		expect(grammars).toEqual([])
+		h.service.applyOptions({ showWordHighlight: true, commands: true })
+		h.service.applyOptions({ showWordHighlight: false, commands: true })
+		expect(grammars).toHaveLength(1)
+		expect(grammars[0].toLowerCase()).toContain('prompter')
+		expect(h.service.getCurrentWordIndex()).toBe(place)
+		h.hear('Prompter pause')
+		expect(commands).toEqual(['pause'])
+		h.service.applyOptions({ showWordHighlight: false, commands: false })
+		say('at Tableau for seven years')
+		expect(h.service.getCurrentWordIndex()).toBe(h.at('years'))
+	})
 	test('ISC-265: on, the recognizer gets the command words as hints', () => {
 		start()
 		expect(h.internals.buildContextVocabulary()).toStartWith('["Prompter","pause","resume"')

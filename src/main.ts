@@ -1,10 +1,10 @@
-import { Plugin, Notice, addIcon, TFile, WorkspaceLeaf } from 'obsidian'
+import { Plugin, Notice, addIcon, TFile, WorkspaceLeaf, type App } from 'obsidian'
 import { TeleprompterView, VIEW_TYPE_TELEPROMPTER } from './view'
 import { TeleprompterWebSocketServer, type TeleprompterState } from './websocket-server'
 import { TeleprompterSettingTab, DEFAULT_SETTINGS } from './settings'
 import { FloatingSession } from './floating/floating-window'
 import { isValidVoiceLanguageSetting, migrateReadAloudLanguage, migrateVoiceLanguageSetting } from './voice/voice-language'
-import type { TeleprompterSettings } from './settings'
+import type { TeleprompterSettings, VoiceOption } from './settings'
 import { forgetPosition, renamePosition, validPositions } from './position-memory'
 import { migrateKeepAwakeSetting } from './wake-hold'
 import { withMissingDefaultHotkeys } from './pedal-keys'
@@ -45,6 +45,7 @@ export default class TeleprompterPlusPlugin extends Plugin {
 	readonly floatingSession = new FloatingSession()
 	private obsService: OBSService | null = null
 	private takeStore: TakeStore | null = null
+	private settingTab: TeleprompterSettingTab | null = null
 	private practiceWordStore: PracticeWordStore | null = null
 	/** Shared by every view: floating the script moves the microphone to another view mid-rehearsal. */
 	readonly utterances = new UtteranceWatcher()
@@ -179,7 +180,8 @@ export default class TeleprompterPlusPlugin extends Plugin {
 		}))
 
 		// Register settings tab
-		this.addSettingTab(new TeleprompterSettingTab(this.app, this))
+		this.settingTab = new TeleprompterSettingTab(this.app, this)
+		this.addSettingTab(this.settingTab)
 
 		// Register the teleprompter view
 		this.registerView(
@@ -1381,6 +1383,20 @@ Use this address to connect from external devices.`
 		window.dispatchEvent(new CustomEvent('teleprompter:tts-style', { detail: { style } }))
 		this.broadcastState({ readAloudStyle: style })
 		if (announce) new Notice(`Read-aloud style: ${READING_STYLE_LABELS[style]}`, 2000)
+	}
+
+	/** One setter for the microphone's panel and the settings page: saved, and applied while listening. */
+	setVoiceOption(option: VoiceOption, on: boolean): void {
+		this.settings[option] = on
+		void this.saveSettings()
+		window.dispatchEvent(new CustomEvent('teleprompter:voice-options'))
+	}
+
+	openVoiceSettings(): void {
+		this.settingTab?.showVoiceTracking()
+		const { setting } = this.app as App & { setting?: { open(): void; openTabById(id: string): void } }
+		setting?.open()
+		setting?.openTabById(this.manifest.id)
 	}
 
 	broadcastState(state: ExtendedBroadcastState): void {
