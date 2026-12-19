@@ -178,6 +178,19 @@ Takes are kept in `takes.json` in the plugin's own folder, up to 5,000 of them. 
 
 ---
 
+## Voice commands
+
+Turn on **Voice commands** in the voice tracking settings, start voice tracking, and say "Prompter" followed by:
+
+| You say | It does |
+|---|---|
+| Prompter, pause / resume | Stops and restarts following you; the microphone stays on |
+| Prompter, next / back | Next or previous section |
+| Prompter, again | Back to the start of this section |
+| Prompter, find me | Finds your place again, like the R key |
+
+Off by default and for English scripts only. A command your script spells out is ignored. Use it to rehearse: in a real interview the other person would hear it.
+
 ## Words to practise
 
 See which words of your script keep being heard as something else.

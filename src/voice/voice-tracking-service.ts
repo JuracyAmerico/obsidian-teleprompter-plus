@@ -26,7 +26,8 @@ import {
   isConfidentMatch,
   type SpeechMatcherConfig,
 } from './speech-matcher'
-import { buildContextHints } from './context-hints'
+import { buildContextHints, CONTEXT_HINT_LIMIT } from './context-hints'
+import { COMMAND_HINTS, CommandListener, commandsWrittenIn, type HeardCommands, type VoiceCommand } from './voice-commands'
 import { headingRangesText, scriptHash, wordListText, type ScriptSource } from './script-fingerprint'
 import { VoskRecognizer } from './vosk-recognizer'
 import { AppleSpeechRecognizer } from './apple-speech-recognizer'
@@ -199,7 +200,14 @@ export class VoiceTrackingService {
   /** Every commit of the reader's place, for timing takes against the script's headings. */
   onReadingMove?: (_move: VoiceReadingMove) => void
   onStatusChange?: (_status: VoiceTrackingStatus) => void
-  onRecognizedText?: (_text: string, _isFinal: boolean) => void
+  /** `said` holds the words meant for the script: null for a command, and for all speech while paused. */
+  onRecognizedText?: (_text: string, _isFinal: boolean, _said: string | null) => void
+  /** A spoken command. Pause, resume and find me are already done here; the app moves between sections. */
+  onCommand?: (_command: VoiceCommand) => void
+  private readonly commandListener = new CommandListener()
+  private writtenCommands: ReadonlySet<VoiceCommand> = new Set()
+  /** "Prompter, pause": the microphone stays on and the place stays put until "resume". */
+  private commandPaused = false
   onError?: (_error: VoiceTrackingError, _message: string) => void
   onProgress?: (_loaded: number, _total: number) => void
 
@@ -328,6 +336,7 @@ export class VoiceTrackingService {
 
     // Build a grammar from the script vocabulary and keep the recognizer in sync
     // (handles switching documents without reloading the Vosk model).
+    this.writtenCommands = commandsWrittenIn(nextWords.map(word => word.value))
     this.vocabulary = this.buildGrammar()
     // Vosk needs the lowercased grammar; Apple's contextualStrings bias works far better with the
     // ORIGINAL casing/hyphens (proper nouns + headers are exactly what it mis-hears). Feed each
@@ -654,6 +663,8 @@ export class VoiceTrackingService {
     this.recognizer.stop()
     this.speechDetector.stop()
     this.lastRecognizedText = ''
+    this.commandPaused = false
+    this.commandListener.reset()
 
     // Reset global search state - next start will find position from scratch
     this.needsGlobalSearch = true
@@ -768,6 +779,7 @@ export class VoiceTrackingService {
       if (w) unique.add(w)
     }
     if (unique.size === 0 || unique.size > 1000) return undefined
+    if (this.commandsOn) for (const hint of COMMAND_HINTS) for (const word of hint.toLowerCase().split(' ')) unique.add(word)
     return JSON.stringify([...unique, '[unk]'])
   }
 
@@ -777,7 +789,9 @@ export class VoiceTrackingService {
    * goes to the script's rarest words first: see buildContextHints.
    */
   private buildContextVocabulary(): string | undefined {
-    const hints = buildContextHints(this.tokens)
+    const hints = this.commandsOn
+      ? [...COMMAND_HINTS, ...buildContextHints(this.tokens, CONTEXT_HINT_LIMIT - COMMAND_HINTS.length)]
+      : buildContextHints(this.tokens)
     return hints.length ? JSON.stringify(hints) : undefined
   }
 
@@ -833,8 +847,43 @@ export class VoiceTrackingService {
     // The spoken forms it writes are English, so other languages keep what the recognizer heard.
     const text = this.config.language.startsWith('en') ? normalizeForSpeech(rawText) : rawText
     this.lastRecognizedText = text
-    this.onRecognizedText?.(text, isFinal)
+    const { commands, said } = this.takeCommands(text, isFinal)
+    const paused = this.commandPaused && !commands.includes('resume') && !commands.includes('findMe')
+    this.onRecognizedText?.(text, isFinal, paused ? null : said)
+    for (const command of commands) this.runCommand(command)
 
+    if (said === null || this.commandPaused) {
+      this.dropHeldPartial()
+      this.lastMatchedPartialWords = 0
+      return
+    }
+    this.matchSaid(said, isFinal)
+  }
+
+  private get commandsOn(): boolean {
+    return this.config.commands === true && this.config.language.startsWith('en')
+  }
+
+  private takeCommands(text: string, isFinal: boolean): HeardCommands {
+    if (!this.commandsOn) return { commands: [], said: text }
+    // While paused the script is not being read, so nothing in it can stand in the way of "resume".
+    return this.commandListener.next(text, isFinal, this.commandPaused ? new Set() : this.writtenCommands)
+  }
+
+  private runCommand(command: VoiceCommand): void {
+    this.onDiagnostic?.('command', { command, cur: this.currentWordIndex })
+    this.dropHeldPartial()
+    if (command === 'pause') {
+      this.commandPaused = true
+      this.cancelScrollFrame()
+    }
+    if (command === 'resume' || command === 'findMe') this.commandPaused = false
+    if (command === 'findMe') this.forceResync()
+    this.onCommand?.(command)
+  }
+
+  /** Match what was said to the script: a final at once, a partial at the pace the preset allows. */
+  private matchSaid(text: string, isFinal: boolean): void {
     if (isFinal) {
       // A final is the newest and most complete text of its utterance: a held partial is stale.
       this.dropHeldPartial()

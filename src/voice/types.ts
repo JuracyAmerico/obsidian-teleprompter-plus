@@ -88,6 +88,8 @@ export interface VoiceTrackingConfig {
 
   /** Second readings of heard words, from the reader's list (./corrections). */
   corrections?: Corrections
+  /** "Prompter, pause" and the rest (./voice-commands). English scripts only. */
+  commands?: boolean
 
   // Read by nothing. The app still passes these from saved settings, so they stay until it stops.
   /** @deprecated Ignored. Capping each step made the place trail a reader; FORWARD_CAP and the pace governor own step size. */

@@ -170,6 +170,7 @@ export interface TeleprompterSettings {
 	// Off by default: counts the script words heard as another word, kept in practice-words.json.
 	// Never taken from an imported file or profile.
 	practiceWords: boolean
+	voiceCommands: boolean // "Prompter, pause" while rehearsing in English
 	voiceCorrections: string // "pablo = tableau", one a line: what is heard for a script word
 	// Transparency settings
 	backgroundOpacity: number // 0-100 (0 = fully transparent, 100 = opaque)
@@ -349,6 +350,7 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
 	sectionStopMode: 'targeted', // Pause at the end of a section only when it has a {1:30} target
 	voiceTrace: false,
 	practiceWords: false,
+	voiceCommands: false,
 	voiceCorrections: '',
 	// Transparency settings
 	backgroundOpacity: 100, // Fully opaque by default
@@ -1840,6 +1842,16 @@ export class TeleprompterSettingTab extends PluginSettingTab {
 						value: this.plugin.settings.voiceCorrections,
 						onChange: (value) => {
 							this.plugin.settings.voiceCorrections = value as string
+							void this.plugin.saveSettings()
+						}
+					},
+					{
+						name: 'Voice commands',
+						desc: 'Say "Prompter" and then pause, resume, next, back, again or find me. Next and back move by section, again returns to the start of this one. English scripts only, for rehearsing: in a real interview the other person would hear it. A command the script itself spells out is ignored. Works from the next time voice tracking starts.',
+						type: 'toggle',
+						value: this.plugin.settings.voiceCommands,
+						onChange: (value) => {
+							this.plugin.settings.voiceCommands = value as boolean
 							void this.plugin.saveSettings()
 						}
 					},

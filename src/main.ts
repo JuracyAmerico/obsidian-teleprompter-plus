@@ -1648,6 +1648,7 @@ Use this address to connect from external devices.`
 		s.hideCallouts = s.hideCallouts === true
 		s.voiceTrace = s.voiceTrace === true
 		s.practiceWords = s.practiceWords === true
+		s.voiceCommands = s.voiceCommands === true
 		if (typeof s.voiceCorrections !== 'string') s.voiceCorrections = d.voiceCorrections
 
 		// Validate numeric ranges

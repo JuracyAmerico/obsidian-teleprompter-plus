@@ -326,7 +326,7 @@ describe('read-aloud runs in the floating view while a script floats (ISC-144)',
 		const resume = functionBody('resumeAfterEditPause')
 		expect(resume).toContain('if (!pausedForEdit) return')
 		expect(resume).toContain("if (sessionState === 'paused') startSession()")
-		expect(app).toMatch(/onRecognizedText = \(text: string, isFinal: boolean\) => \{\s+lastRecognizedText = text\s+resumeAfterEditPause\(\)/)
+		expect(app).toMatch(/onRecognizedText = \(text: string, isFinal: boolean, said: string \| null\) => \{\s+lastRecognizedText = text\s+resumeAfterEditPause\(\)/)
 		expect(app).toMatch(/onSentenceStartEvent\(\(\{ index \}\) => \{\s+ttsCurrentSentence = index\s+resumeAfterEditPause\(\)/)
 		expect(app).toContain("if (state.playbackState !== 'playing') pausedForEdit = false")
 		expect(functionBody('startSession')).toContain('pausedForEdit = false')

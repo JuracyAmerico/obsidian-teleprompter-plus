@@ -4,7 +4,7 @@ slug: teleprompter-plus
 project: Teleprompter Plus
 effort: E3
 phase: climbing
-progress: 248/258
+progress: 254/265
 mode: algorithm
 started: 2026-10-29
 updated: 2026-12-19
@@ -387,6 +387,13 @@ Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-
 - [x] ISC-259 (2026-12-19: bench: 19,389 updates, every overall number identical to the baseline): with no corrections, the voice benchmark gives the same numbers as before the change.
 - [x] ISC-260 (2026-12-19: bench: off>5 4.54% to 4.51%, bad jumps 5 and 5, stalled 2.83 to 2.79 s/min): with the corrections `pablo = tableau` and `table = tableau`, the share of updates over 5 words off and the wrong jumps are no higher than before.
 - [x] ISC-261 (2026-12-19: tests): a mishearing listed as a correction is not counted as a word to practise.
+- [x] ISC-262 (2026-12-19: tests, on the 2026-12-19 recording): the twenty commands the reader said are each taken once, in order; a revised or repeated text does not run one again.
+- [x] ISC-263 (2026-12-19: tests): the words of a command never reach the matcher or the words to practise, and a command the script spells out is read, not run.
+- [x] ISC-264 (2026-12-19: tests): "pause" keeps the place with the microphone on until "resume" or "find me"; stopping the microphone ends the pause.
+- [x] ISC-265 (2026-12-19: tests): off by default and only in English scripts; when on, the recognizer gets the command words as hints.
+- [x] ISC-266 (2026-12-19: replay: 0 in 141,291 results): no command in the rehearsals recorded before the feature.
+- [x] ISC-267 (2026-12-19: bench: same numbers as f4e2055 on the same recordings): with commands off, the benchmark is identical.
+- [ ] ISC-268: live, "Prompter, next" moves to the next section and "Prompter, pause" shows the paused badge.
 
 ## Anti-criteria
 
@@ -664,6 +671,13 @@ Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-
 | ISC-259 | bench | bench:voice before and after | identical overall numbers | bun run bench:voice -- --json |
 | ISC-260 | bench | bench:voice with corrections | off>5 and bad jumps no higher | bun run bench:voice -- --json --settings <copy with corrections> |
 | ISC-261 | bun-test | corrected pair skipped | 0 fail | bun test src/voice/practice-words.test.ts -t ISC-261 |
+| ISC-262 | bun-test | twenty commands once each, in order | 0 fail | bun test src/voice/voice-commands.test.ts -t ISC-262 |
+| ISC-263 | bun-test | only the words after a command are said | 0 fail | bun test src/voice/voice-commands.test.ts -t ISC-263 |
+| ISC-264 | bun-test | place kept through a pause | 0 fail | bun test src/voice/voice-commands.test.ts -t ISC-264 |
+| ISC-265 | bun-test | off and other languages unchanged, hints when on | 0 fail | bun test src/voice/voice-commands.test.ts -t ISC-265 |
+| ISC-266 | manual | recorded rehearsals through CommandListener | 0 commands | replay of the voice-trace files, evidence in the criterion |
+| ISC-267 | bench | bench:voice before and after | identical overall numbers | bun run bench:voice -- --json |
+| ISC-268 | manual | spoken commands in the live plugin | section moves, badge shows | live run, evidence in the criterion |
 | ANTI-1 | bun-test | exit leaves the window clickable | pass | bun test src/floating/floating-window.test.ts -t "click-through" |
 | ANTI-2 | bash | no hidden-from-share promise | exit 1 | rg -q -i "hidden from screen" README.md |
 
@@ -743,6 +757,10 @@ Lane: inline
 Criteria: ISC-251, ISC-252, ISC-253, ISC-254, ISC-255, ISC-256, ISC-257, ISC-258, ISC-259, ISC-260, ISC-261
 Lane: inline
 
+### F19: Voice commands
+Criteria: ISC-262, ISC-263, ISC-264, ISC-265, ISC-266, ISC-267, ISC-268
+Lane: inline
+
 ## Fog
 
 - A Pandoc line block (`| Name` lines in a cover letter) still shows its pipes on screen, seen 2026-11-05. Speech is clean. Not fixed: not asked.
@@ -750,6 +768,7 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-19 06:00: ISC-262 to ISC-268 and F19 added. Prompted by: ERR-20261219-094731-6f82, Américo, "ok go ahead ewith the plan", after he said "Prompter" and a command twenty times and Apple heard twenty. The script of that test held the word, so the recognizer had it as a hint; the feature gives the same hints. ISC-268 stays open for his live run.
 - 2026-12-19 05:40: ISC-251 to ISC-261 rebuilt after the read-only audit of b43b1e1 (eight defects). "Hear it" moved from the view into TTSService.playOnly, because the view's check was passed by Loop (the sentence repeated without end), by an edited sentence and by the clock. The utterance watcher moved to the plugin, because floating the script made one sitting two rehearsals. A damaged words file is kept aside before a new one is written.
 - 2026-12-19 05:15: ISC-251 to ISC-261 ticked. ISC-253 gained a cap of twenty words after the replay listed 83. Collecting from a live microphone has not been run yet: it was 5 am, and the recorded sessions stood in for it.
 - 2026-12-19 04:55: ISC-251 to ISC-261 and F18 added. Prompted by: ERR-20261219-094731-6f82, Américo, "ok go ahead ewith the plan". Cause: self-contained feature, no defect (`no class`). Decision: plan ideas 1 and 2 first. The plan's idea of weighting rare words was measured and dropped: off>5 4.88% became 5.17 to 5.54% on the main set. Also removed from this file: an uncommitted second copy of the Practice and Flow section (ISC-236 to ISC-247, its rows, F16 and its Decision), unticked, while the committed copy is ticked.

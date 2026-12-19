@@ -70,6 +70,7 @@
   import { createRateMemory } from './tts/rate-memory'
   import { TTSService } from './tts'
   import { parseCorrections } from './voice/corrections'
+  import type { VoiceCommand } from './voice/voice-commands'
   import { heardInScript, wordsOf } from './voice/practice-words'
   import type { TTSState, TTSPlaybackState, TTSVoice } from './tts'
   import { resolveCitations, loadBibliography } from './parser/citation-resolver'
@@ -1012,6 +1013,7 @@
   let voiceTrackingActive = $state(false) // Whether voice tracking is currently active
   let voiceTrackingStatus = $state<'off' | 'initializing' | 'listening' | 'error'>('off') // Current status
   let lastRecognizedText = $state('') // Last recognized speech text
+  let voicePaused = $state(false) // "Prompter, pause": the microphone is on, the place stays put
   let voiceTrackingService: VoiceTrackingService | null = null // Voice tracking service instance
   let voiceDownloadProgress = $state(0) // Model download progress (0-100)
 
@@ -1121,6 +1123,7 @@
         smoothness: (settings.voiceTrackingSmoothness ?? 16) / 100,
         highlightLead: settings.voiceTrackingHighlightLead ?? 0,
         showWordHighlight: settings.voiceTrackingShowWordHighlight ?? false,
+        commands: settings.voiceCommands,
         corrections: parseCorrections(settings.voiceCorrections)
       })
     }
@@ -3198,6 +3201,25 @@
     plugin.recordHeardWords(notePath, heardInScript(utterance, sentences, parseCorrections(settings.voiceCorrections)), plugin.utterances.rehearsal)
   }
 
+  /** "Prompter, next": the same moves as the keys. The service has already paused, resumed or re-synced. */
+  function runVoiceCommand(command: VoiceCommand): void {
+    if (command === 'next') jumpToNextSection()
+    else if (command === 'back') jumpToPreviousSection()
+    else if (command === 'again') {
+      const section = headers()[currentHeaderIndex]
+      if (section) jumpToHeader(section.id)
+      else resetToTop()
+    } else {
+      voicePaused = command === 'pause'
+      if (voicePaused) pauseSession()
+      else startSession()
+      if (command === 'findMe') {
+        lastRecognizedText = ''
+        bumpProgressEpoch()
+      }
+    }
+  }
+
   // Voice tracking toggle
   async function toggleVoiceTracking() {
     phoneLog(`toggleVoice enabled=${settings.voiceTrackingEnabled} active=${voiceTrackingActive} status=${voiceTrackingStatus}`)
@@ -3271,6 +3293,7 @@
         smoothness: (settings.voiceTrackingSmoothness ?? 16) / 100,
         highlightLead: settings.voiceTrackingHighlightLead ?? 0,
         showWordHighlight: settings.voiceTrackingShowWordHighlight ?? false,
+          commands: settings.voiceCommands,
           corrections: parseCorrections(settings.voiceCorrections)
         })
 
@@ -3283,6 +3306,7 @@
           if (status === 'listening') startSession()
           else if (status === 'off' || status === 'error') {
             pauseSession()
+            voicePaused = false
             countPracticeWords(plugin.utterances.end())
           }
           // "Active" follows the engine: true only once it reports listening.
@@ -3299,14 +3323,16 @@
           phoneLog(`voice status ${status}`)
         }
 
-        voiceTrackingService.onRecognizedText = (text: string, isFinal: boolean) => {
+        voiceTrackingService.onRecognizedText = (text: string, isFinal: boolean, said: string | null) => {
           lastRecognizedText = text
           resumeAfterEditPause()
           phoneLog(`voice heard ${isFinal ? 'final' : 'partial'} (${text.split(' ').length} words) "${text.split(' ').slice(-3).join(' ')}"`)
           if (voiceTraceEnabled()) writeVoiceTrace('heard', { final: isFinal, text })
-          countPracticeWords(plugin.utterances.next(text, isFinal))
+          countPracticeWords(said === null ? plugin.utterances.end() : plugin.utterances.next(said, isFinal))
           debugLog(`[Voice] Recognized (${isFinal ? 'final' : 'partial'}): ${text}`)
         }
+
+        voiceTrackingService.onCommand = runVoiceCommand
 
         // Matcher decisions, written to voice-trace.jsonl when tracing is on.
         voiceTrackingService.onDiagnostic = (event: string, data: Record<string, unknown>) => {
@@ -7578,12 +7604,14 @@
       </div>
     {/if}
     <!-- Voice status: in the reading area (bottom left), never over the toolbar or the clock (ISC-184). -->
-    {#if (voiceTrackingActive || voiceTrackingStatus === 'initializing') && settings.voiceTrackingShowIndicator}
+    {#if (voiceTrackingActive || voiceTrackingStatus === 'initializing') && (settings.voiceTrackingShowIndicator || voicePaused)}
       <div class="voice-status-overlay">
-        <div class="voice-status-indicator" class:listening={voiceTrackingStatus === 'listening'}>
-          <span class="voice-icon" use:lucideIcon={'mic'}></span>
+        <div class="voice-status-indicator" class:listening={voiceTrackingStatus === 'listening' && !voicePaused}>
+          <span class="voice-icon" use:lucideIcon={voicePaused ? 'pause' : 'mic'}></span>
           <span class="voice-status-text">
-            {#if voiceTrackingStatus === 'listening'}
+            {#if voicePaused}
+              Paused. Say "Prompter, resume"
+            {:else if voiceTrackingStatus === 'listening'}
               Listening...
             {:else if voiceTrackingStatus === 'initializing'}
               {#if voiceDownloadProgress > 0 && voiceDownloadProgress < 100}
