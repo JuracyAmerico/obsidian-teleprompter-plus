@@ -4,10 +4,10 @@ slug: teleprompter-plus
 project: Teleprompter Plus
 effort: E3
 phase: climbing
-progress: 257/267
+progress: 260/270
 mode: algorithm
 started: 2026-10-29
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 ## Ideal State
@@ -396,6 +396,9 @@ Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-
 - [x] ISC-268 (2026-12-19, his live run 05:52 to 05:53 EST: next twice, pause, resume in the trace, and his words "yes the prompter command worked"; while paused he read two sections and the matcher made no move): live, "Prompter, next" moves to the next section and "Prompter, pause" shows the paused badge.
 - [x] ISC-269 (2026-12-19: tests and a live capture): a right-click on the microphone, or the gear, opens one Voice tracking panel with the three switches, the words, the pace presets and the settings link; a click still only starts or stops the microphone; the panel and the settings page use one setter.
 - [x] ISC-270 (2026-12-19: tests; live with the microphone on, listening again 0.2 s after each flip with no "off" between): turning voice commands on or off while listening restarts the recognizer in place, and the reader's place stays; the highlighter applies without a restart.
+- [x] ISC-271 (2026-12-20: tests; cause read in the live vault; the jump itself not yet watched after a reload): with the prompted note open in two tabs, a section jump scrolls the tab on screen, never a hidden one.
+- [x] ISC-272 (2026-12-20: tests): a square-bracket note of up to 400 characters is a stage cue, so it is dimmed or hidden and never spoken or tracked.
+- [x] ISC-273 (2026-12-20: tests): Obsidian comments (`%%...%%`) are not shown, read aloud or tracked; inside code, or unclosed, they stay text.
 
 ## Anti-criteria
 
@@ -682,6 +685,9 @@ Reference he approved: vault `01-projects/obsidian-teleprompter-plus/2026-12-19-
 | ISC-268 | manual | spoken commands in the live plugin | section moves, badge shows | live run, evidence in the criterion |
 | ISC-269 | bun-test | right-click, one setter, no disabled button | 0 fail | bun test src/voice-panel-wiring.test.ts |
 | ISC-270 | bun-test | one restart with the hints, place kept, no "off" | 0 fail | bun test src/voice src/voice-panel-wiring.test.ts -t ISC-270 |
+| ISC-271 | bun-test | pane on screen wins; app asks isShown | 0 fail | bun test src/note-pane.test.ts |
+| ISC-272 | bun-test | full-sentence note is a cue | 0 fail | bun test src/parser/stage-cues.test.ts -t ISC-272 |
+| ISC-273 | bun-test | comments stripped, code kept | 0 fail | bun test src/parser/stage-cues.test.ts -t ISC-273 |
 | ANTI-1 | bun-test | exit leaves the window clickable | pass | bun test src/floating/floating-window.test.ts -t "click-through" |
 | ANTI-2 | bash | no hidden-from-share promise | exit 1 | rg -q -i "hidden from screen" README.md |
 
@@ -769,6 +775,10 @@ Lane: inline
 Criteria: ISC-269, ISC-270
 Lane: inline
 
+### F21: Notes beside the script
+Criteria: ISC-271, ISC-272, ISC-273
+Lane: inline
+
 ## Fog
 
 - A Pandoc line block (`| Name` lines in a cover letter) still shows its pipes on screen, seen 2026-11-05. Speech is clean. Not fixed: not asked.
@@ -776,6 +786,7 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-20 07:25: ISC-271 to ISC-273 and F21 added. Prompted by Américo: "when I jump into a section the note lost it feature to jump toguether" and, about a long bracket note, "is really big in the t+ script this is really necessary here? does obsidian offer any best pratice for that". The note was open twice and the first tab found was the hidden, pinned one (read live with `obsidian eval`). The cue pattern stopped at 80 characters. Obsidian's own comment syntax is the place for sources.
 - 2026-12-19 06:20: ISC-269, ISC-270 and F20 added. Prompted by: ERR-20261219-110657-4a5e, Américo, "can we bring also those settings to one right click on the icon(like the microphone button)", and his "y" to the plan. The gear stays, opening the same panel, because a phone has no right-click. The view read voice settings only when the microphone started, so the three switches got one setter that applies at once. Apple's helper takes its hint words only at start, hence the restart in place.
 - 2026-12-19 06:05: ISC-268 ticked on his live run. The same run proved collecting words from a live microphone, open since ISC-251 to ISC-261: six words kept, none listed yet, because the list needs two rehearsals.
 - 2026-12-19 06:10: no code change for ERR-20261219-103930-d411, Américo, "i notice that the highliter didn't work". Cause: "Highlight the current word" is off in his settings (off by default, and off before this day's install). He was told where the switch is; whether the highlight shows once it is on waits for his live run.

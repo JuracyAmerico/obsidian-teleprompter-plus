@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { markStageCues, stripStageCues } from './stage-cues'
+import { markStageCues, stripObsidianComments, stripStageCues } from './stage-cues'
 import { cleanDocument } from './text-cleaner'
 import { tokenize } from '../voice/word-tokenizer'
 import { UNTRACKED_TEXT_SELECTOR } from '../passage-dom'
@@ -27,6 +27,23 @@ describe('stage cues', () => {
 		const marked = markStageCues(note)
 		expect(marked).toContain('read [the guide] and [more][one] then')
 		expect(marked).toContain(cue('[pause]'))
+	})
+
+	test('render: a note of a full sentence or more is a cue too (ISC-272)', () => {
+		const note = '[CONFIRM: 106 to 600 users is in the 2018 sizing document. It is a plan, not proof it was installed.]'
+		expect(markStageCues(note)).toBe(cue(note))
+		const long = `[Stop here. ${'If he asks, say so. '.repeat(12)}]`
+		expect(markStageCues(long)).toBe(cue(long))
+		expect(stripStageCues(`Hello ${note} there`)).toBe('Hello  there')
+	})
+
+	test('Obsidian comments never reach the prompter (ISC-273)', () => {
+		expect(stripObsidianComments('Say this %%source: call of 2017%% now')).toBe('Say this  now')
+		expect(stripObsidianComments('one\n%%\nConfirmed.\n\nBio row 3.\n%%\ntwo')).toBe('one\n\ntwo')
+		for (const text of ['up 100%% this year', '`%%kept%%`', '```\n%%kept%%\n```']) {
+			expect(stripObsidianComments(text)).toBe(text)
+		}
+		expect(src('TeleprompterApp.svelte')).toContain('stripObsidianComments(processedContent)')
 	})
 
 	test('render: lookalikes are left alone', () => {

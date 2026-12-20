@@ -19,9 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bullets in Jump to Section.** The list button beside a section shows or hides its bullets, and the one at the top of the panel does all of them. Click a bullet to jump to it, right-click to read from it.
 
 ### Changed
+- **Obsidian comments stay out of the script.** Text between `%%` and `%%` is not shown, read aloud or tracked by voice, so a source or a reminder can live beside the line it belongs to.
 - **Read aloud highlights the sentence being spoken**, not the whole paragraph or bullet, with every voice. In a long paragraph the page follows sentence by sentence.
 
 ### Fixed
+- **Jump to Section moves the note you can see.** With the same note open in two tabs, the jump could scroll the hidden one.
+- **A long note in square brackets is a cue.** Past 80 characters it showed as script, at full size, and was read aloud.
 - **The read-aloud badge can be seen.** In the docked prompter it was drawn behind the toolbar. It now sits at the bottom of the script, so "Reading aloud", "Preparing voice", "Your turn" and any error are visible.
 
 ## [0.12.20] - 2026-12-13

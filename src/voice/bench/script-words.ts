@@ -12,7 +12,7 @@
 import { Marked } from 'marked'
 import { removeYAMLFrontmatter } from '../../parser/heading-source-map'
 import { stripHeadingTargets } from '../../parser/section-targets'
-import { markStageCues } from '../../parser/stage-cues'
+import { markStageCues, stripObsidianComments } from '../../parser/stage-cues'
 import { stripBareUrls, stripFencedDivs, stripRawLatexCommands } from '../../parser/text-cleaner'
 import { cleanWord, tokenizeWords } from '../word-tokenizer'
 import { scriptHash } from '../script-fingerprint'
@@ -62,6 +62,7 @@ function htmlWords(html: string): string[] {
 export function renderedScript(content: string): RenderedScript {
 	let markdown = stripHeadingTargets(content)
 	markdown = markdown.replace(/<!--[\s\S]*?-->/g, '')
+	markdown = stripObsidianComments(markdown)
 	markdown = markdown.replace(/```\{=[a-z]+\}\r?\n[\s\S]*?\r?\n```/g, '')
 	markdown = stripRawLatexCommands(markdown)
 	markdown = stripFencedDivs(markdown)

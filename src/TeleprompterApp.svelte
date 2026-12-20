@@ -46,7 +46,8 @@
   import { followShare, REFERENCE_FRAME_MS } from './voice/follow-easing'
   import { rememberPosition } from './position-memory'
   import { isScriptFile, isTextScript } from './script-files'
-  import { markStageCues, stripStageCues } from './parser/stage-cues'
+  import { markStageCues, stripObsidianComments, stripStageCues } from './parser/stage-cues'
+  import { paneToScroll, type NotePane } from './note-pane'
   import { calloutBlockquote } from './parser/callout'
   import { currentSection, findSection, holdAfterJump, scrollTopForHeading, sectionAtReadingLine, sectionRef, type JumpHold, type SectionRef } from './sections'
   import { bulletsBySection, toggleAllBullets, type OutlineItem } from './section-bullets'
@@ -515,7 +516,7 @@
           const processedContent = convertObsidianWikiLinks(contentWithoutYaml, notePath, newProcessedPaths)
 
           // Strip HTML comments and Pandoc raw blocks
-          const cleanContent = processedContent
+          const cleanContent = stripObsidianComments(processedContent)
             .replace(/<!--[\s\S]*?-->/g, '')
             .replace(/```\{=[a-z]+\}\r?\n[\s\S]*?\r?\n```/g, '')
 
@@ -1606,6 +1607,9 @@
 
       // Strip HTML comments (<!-- ... -->) from content
       processedContent = processedContent.replace(/<!--[\s\S]*?-->/g, '')
+
+      // Strip Obsidian comments (%%...%%), which Obsidian's own reading view hides too
+      processedContent = stripObsidianComments(processedContent)
 
       // Strip Pandoc raw blocks ({=openxml}, {=latex}, {=html}, etc.)
       processedContent = processedContent.replace(/```\{=[a-z]+\}\r?\n[\s\S]*?\r?\n```/g, '')
@@ -5987,15 +5991,14 @@
     const active = app.workspace.getActiveViewOfType(MarkdownView)
     if (active && active.file?.path === targetPath) return active
 
-    let found: MarkdownView | null = null
+    const panes: NotePane<MarkdownView>[] = []
     app.workspace.iterateAllLeaves((leaf) => {
-      if (found) return
       const view = leaf.view
       if (view instanceof MarkdownView && view.file?.path === targetPath) {
-        found = view
+        panes.push({ view, shown: view.containerEl.isShown() })
       }
     })
-    return found
+    return paneToScroll(panes)
   }
 
   /**
