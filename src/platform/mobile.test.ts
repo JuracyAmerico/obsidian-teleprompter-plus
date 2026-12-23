@@ -1,9 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, mock, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join, relative } from 'path'
+import { obsidianStub } from '../test-support/obsidian-stub'
 import viteConfig from '../../vite.config'
 import { DESKTOP_ONLY_ENGINES, DESKTOP_ONLY_SETTINGS_TABS, DESKTOP_ONLY_TOOLBAR_CONTROLS, PHONE_BAR_CONTROLS, PHONE_MORE_CONTROLS, PHONE_OPTIONAL_CONTROLS, forPhone, phoneBarControls } from './mobile-surface'
 import { ScreenHold, type ScreenHoldDeps, type WakeLockApi } from './screen-hold'
+
+void mock.module('obsidian', () => obsidianStub)
 
 const SRC = join(import.meta.dir, '..')
 
