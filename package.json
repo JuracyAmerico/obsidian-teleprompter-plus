@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "highlight.js": "^11.13.0",
-    "marked": "^16.4.0",
+    "marked": "^18.4.2",
     "obs-websocket-js": "^5.0.8",
     "vosk-browser": "^0.0.8",
     "ws": "^8.23.4"
