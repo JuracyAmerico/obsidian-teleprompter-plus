@@ -49,7 +49,7 @@
     "autoprefixer": "^10.7.1",
     "eslint": "^9.39.2",
     "eslint-plugin-obsidianmd": "0.6.0",
-    "lucide-static": "^1.94.0",
+    "lucide-static": "1.79.0",
     "obsidian": "^1.16.0",
     "postcss": "^8.5.35",
     "svelte": "^5.61.1",

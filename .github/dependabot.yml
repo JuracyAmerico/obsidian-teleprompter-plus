@@ -11,6 +11,11 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # The deck keys must show the drawing Obsidian shows. Lucide redrew "link" after 1.79 and Obsidian
+    # still bundles the old one (2026-12-23). Raise the pin in package.json when Obsidian updates its
+    # Lucide; scripts/streamdeck-profile.test.ts compares the two wherever Obsidian is installed.
+    ignore:
+      - dependency-name: "lucide-static"
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
