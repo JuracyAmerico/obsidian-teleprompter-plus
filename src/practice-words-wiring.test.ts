@@ -63,7 +63,7 @@ describe('the file', () => {
 		await store.update(words => words)
 		expect(writes).toBe(2)
 		fail = true
-		expect(store.update(() => [])).rejects.toThrow('disk')
+		await expect(store.update(() => [])).rejects.toThrow('disk')
 		fail = false
 		await store.update(words => [...words, entry('three')])
 		expect((await store.load()).length).toBe(3)
