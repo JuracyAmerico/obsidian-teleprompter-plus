@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-25
+
 ### Added
 - **Practice: read-aloud that waits for you.** After each sentence the voice stops and the badge says "Your turn", so you can say it back; Play moves on sooner. The silence is as long as the sentence took, times a setting (Settings → Text-to-speech → Reading style → Practice time). It works with every voice, free ones included.
 - **Flow: whole passages in one performance.** With ElevenLabs, sentences are recorded together, up to the next heading, `[pause]` or about 600 characters, so the voice carries its tone from one to the next. The highlight still follows each sentence. Practice and Flow play the same recording, so switching between them costs nothing more.

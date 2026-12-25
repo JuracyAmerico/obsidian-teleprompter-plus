@@ -7,7 +7,7 @@ phase: climbing
 progress: 261/270
 mode: algorithm
 started: 2026-10-29
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 ## Ideal State
@@ -805,6 +805,7 @@ Lane: inline
 - Every other surface of the plugin (Stream Deck actions, TTS, remote, OBS, timer) has no criteria yet; a `Skill("ISA", "seed")` pass later.
 
 ## Decisions
+- 2026-12-25 06:10: release 0.13.0 prepared, not published. Prompted by: Américo's "y" (2026-12-24 23:58) to preparing it without publishing, and his "y" (00:06) to pushing `review/0.13.0` for the scan. Candidate d1f5cfe: `bun scripts/verify.ts` passed (deps, freshness, check, test, lint, build); the directory's preview scan read Completed, 0 errors, 9 warnings, dependencies pass (receipt `.review-receipts/d1f5cfe0156b3102e799bc2b668bea418bb8d716.json`, picture in the vault `evidence-2026-12-25-release/preview-scan-d1f5cfe.webp`); `bun scripts/release.ts 0.13.0` printed Ready and left manifest.json, package.json, versions.json and CHANGELOG.md at 0.13.0, uncommitted (ISC-12, ISC-19, ISC-178). The build was loaded in the vault and What's New opened on the 0.13.0 notes, read from the page; no picture, the screen was asleep. Commit, push and tag wait for his yes. This ISA edit goes into the release commit, so the receipt's candidate stays d1f5cfe.
 - 2026-12-23 10:41: Dependabot PR #25 merged (765222a): ws 8.23.4, svelte 5.62.0, @types/bun 1.5.0. Prompted by: Américo's "y" to merging #25. Tested merged with the unreleased commits before the merge: 1,414 tests on bun 1.4.5 and 1.5.0, check, lint, build, audit 0 (ISC-12, ISC-19). Not yet loaded in the live vault; the next release build does that.
 - 2026-12-23 10:36: the last 4 known vulnerabilities cleared, `bun audit` 0. Prompted by: Américo's "y" to the plan. esbuild 0.28.2 and one typescript-eslint copy came by a normal update; package.json `overrides` lift minimatch inside eslint-plugin-n and uuid inside vosk-browser (vosk.js carries its own old uuid and calls only v4, which the advisory does not cover, so that override only clears the report). esbuild 0.28 writes class fields differently, so the built plugin was driven in the live vault before this commit: section jump, play, pause and scroll over the remote channel, the floating window by screenshot, voice following 38 of 38 spoken words like the previous build. Seen on the previous build too, not fixed: after a reload with the Teleprompter tab already showing, the saved place is sometimes not applied (once in 1 try on the old build, twice in 3 on the new).
 - 2026-12-23 09:10: development tools updated inside their ranges (`bun audit fix`, lockfile only): 52 known vulnerabilities to 4, no critical or high left; dist/main.js is byte-identical before and after, so nothing a reader installs changed. Prompted by: Américo's "y" to that proposal. Left: esbuild (low, Windows), minimatch twice and uuid inside vosk-browser, each held by a parent's range. ISC-19 under bun 1.5.0: practice-words-wiring.test.ts lacked an `await` on a rejects check and failed there; fixed, the only one of its kind.
