@@ -12,9 +12,28 @@ updated: 2026-12-23
 
 ## Ideal State
 
-**L3:** Américo rehearses an interview answer in T+ and the voice either follows him or tells him plainly why it can't and how to fix it, every time.
+### L3 · One sentence
 
-**L2:** Voice tracking is trustworthy enough to rehearse with: it starts, keeps its place, and never lies about its state.
+Anyone opens a note, presses one key, and reads or rehearses it with a voice that follows them or says plainly why it cannot, on Mac or phone, and every key, command, program and agent drives it the same way.
+
+### L2 · Summary
+
+Teleprompter Plus is a prompter people trust in front of a camera and a part other tools can build on.
+
+- A voice you can trust, with the numbers public: the benchmark gates every release and the page shows what it scored.
+- One contract on every surface: a key, the `tp` command, a remote message, an MCP tool and an agent do the same thing and get the same answer.
+- A partner for a show: T+ tells Rostra, or anything else, where the reader is, and cue lines never reach the reader.
+- A product strangers can install and trust: every release is gated and documented, and works the first time on a clean vault.
+
+Restate: confirmed by Américo 2026-12-24 23:58 ("y" to "Do you approve the Teleprompter Plus plan…"). Plan: vault `01-projects/obsidian-teleprompter-plus/2026-12-24-23-59-plan-teleprompter-plus-professional-level.md`. The ladder before it (2026-10-29) is kept below as the first part's own goal.
+
+### L1 · Full articulation
+
+The plan's eight phases are the road: ship what is built (0.13.0), one action list that generates the remote, `tp`, the MCP, the Stream Deck actions and the documentation, voice numbers that hold on recordings the matcher never saw, cue comments and position events for Rostra, live Stream Deck keys, a coach and a script doctor, the phone, and a first run a stranger gets through alone. Not in it: a paid tier or accounts, a speech model of our own, a new interface, Windows or Linux voice before the Mac numbers hold. The history below is where the scope came from.
+
+**First part, as written 2026-10-29 (L3):** Américo rehearses an interview answer in T+ and the voice either follows him or tells him plainly why it can't and how to fix it, every time.
+
+**First part (L2):** Voice tracking is trustworthy enough to rehearse with: it starts, keeps its place, and never lies about its state.
 
 - A voice start that fails (permission hang, denial, helper crash) shows a clear message with the System Settings path and a retry within ~15 s; the UI never shows "Voice Active" while nothing is listening.
 - Changing the pace preset during tracking keeps the reader's position and does not restart the speech helper.
